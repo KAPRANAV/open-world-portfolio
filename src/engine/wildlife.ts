@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import {
   distanceToTrail,
@@ -11,7 +10,15 @@ import {
 } from './terrain';
 import { ForestTextureLibrary } from './textures';
 import { createSpecGlossPlugin } from './treeModels';
-import { backgroundGlbQueue, waitForInitialWorldReady, yieldFrames } from './assetQueue';
+import {
+  backgroundGlbQueue,
+  completeAssetTask,
+  createConfiguredGltfLoader,
+  loadGltfWithRetry,
+  registerAssetTask,
+  waitForInitialWorldReady,
+  yieldFrames,
+} from './assetQueue';
 import { GodzillaPowerController, KuramaPowerController } from './monsterPowers';
 
 export type AnimalSpecies =
@@ -1036,12 +1043,25 @@ export function createWildlifeSystem(
     },
   ];
 
-  const glbLoader = new GLTFLoader();
+  const glbLoader = createConfiguredGltfLoader();
   glbLoader.register((parser) => createSpecGlossPlugin(parser));
+
+  const speciesLabelMap: Record<string, string> = {
+    kurama: 'Loading Kurama...',
+    fox: 'Loading woodland foxes...',
+    trex_run: 'Loading T-Rex...',
+    trex_anim: 'Loading animated T-Rex...',
+    mamen_dragon: 'Loading Mamenchisaurus...',
+    godzilla: 'Loading Godzilla...',
+  };
+
+  for (const cfg of glbConfigs) {
+    registerAssetTask(`wildlife-${cfg.species}`, speciesLabelMap[cfg.species] ?? `Loading ${cfg.species}...`);
+  }
 
   const spawnGlbSpecies = async (cfg: GlbSpeciesConfig) => {
     try {
-      const gltf = await glbLoader.loadAsync(cfg.url);
+      const gltf = await loadGltfWithRetry(glbLoader, cfg.url);
       if (disposed) return;
 
       // Measure raw bounding box at rest to normalize height & ground min.y
@@ -1144,10 +1164,12 @@ export function createWildlifeSystem(
       }
     } catch (err) {
       console.warn(`Failed to load wildlife GLB (${cfg.url}):`, err);
+    } finally {
+      completeAssetTask(`wildlife-${cfg.species}`);
     }
   };
 
-  // Stream wildlife GLBs sequentially in ascending size order after critical car/terrain assets are ready
+  // Stream wildlife GLBs through bounded-concurrency queue after critical car/terrain assets are ready
   const orderedGlbConfigs = [...glbConfigs].sort((a, b) => {
     const order: Record<string, number> = {
       kurama: 0,
@@ -1160,16 +1182,20 @@ export function createWildlifeSystem(
     return (order[a.species] ?? 99) - (order[b.species] ?? 99);
   });
 
-  void waitForInitialWorldReady().then(async () => {
-    for (const cfg of orderedGlbConfigs) {
-      if (disposed) return;
-      await backgroundGlbQueue.enqueue(async () => {
-        if (disposed) return;
-        await yieldFrames(3);
-        await spawnGlbSpecies(cfg);
-      });
-    }
-  });
+  void waitForInitialWorldReady().then(() =>
+    Promise.all(
+      orderedGlbConfigs.map((cfg) =>
+        backgroundGlbQueue.enqueue(async () => {
+          if (disposed) {
+            completeAssetTask(`wildlife-${cfg.species}`);
+            return;
+          }
+          await yieldFrames(1);
+          await spawnGlbSpecies(cfg);
+        }),
+      ),
+    ),
+  );
 
   // =========================================================================
   // 6. REALISTIC DETAILED WOODLAND BIRDS (EAGLES, WHITE HERONS & BLUE JAYS)

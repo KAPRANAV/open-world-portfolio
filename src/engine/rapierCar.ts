@@ -1,6 +1,11 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type RAPIER_NS from '@dimforge/rapier3d';
+import {
+  completeAssetTask,
+  createConfiguredGltfLoader,
+  loadGltfWithRetry,
+  registerAssetTask,
+} from './assetQueue';
 import {
   bridgeLocalToWorld,
   FOREST_BRIDGES,
@@ -159,11 +164,19 @@ export class RapierPortfolioCar {
     boxColliders: StaticBoxCollider[],
     cylinderColliders: StaticCylinderCollider[],
   ): Promise<void> {
-    const loader = new GLTFLoader();
+    registerAssetTask('rapier-physics', 'Loading 3D physics engine...');
+    registerAssetTask('vehicle-model', 'Loading 4x4 vehicle...');
+    registerAssetTask('scenery-model', 'Loading bridges & scenery...');
+
+    const loader = createConfiguredGltfLoader();
     const [RAPIER, carGltf, sceneryGltf] = await Promise.all([
-      import('@dimforge/rapier3d'),
-      loader.loadAsync('/vehicle/default.glb'),
-      loader.loadAsync('/scenery/scenery.glb'),
+      import('@dimforge/rapier3d').finally(() => completeAssetTask('rapier-physics', 'Physics ready')),
+      loadGltfWithRetry(loader, '/vehicle/default.glb').finally(() =>
+        completeAssetTask('vehicle-model', 'Vehicle ready'),
+      ),
+      loadGltfWithRetry(loader, '/scenery/scenery.glb').finally(() =>
+        completeAssetTask('scenery-model', 'Scenery ready'),
+      ),
     ]);
 
     this.RAPIER = RAPIER;

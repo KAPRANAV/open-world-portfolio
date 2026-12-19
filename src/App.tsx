@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Map as MapIcon, Navigation, X } from 'lucide-react';
 import { ControlDock } from './components/ControlDock';
+import { LoadingScreen } from './components/LoadingScreen';
 import { MobileTouchPad } from './components/MobileTouchPad';
 import { PortfolioDrawer } from './components/PortfolioDrawer';
 import { WorldMapModal } from './components/WorldMapModal';
 import { PORTFOLIO_OWNER, WORLD_ZONES } from './data/portfolioData';
+import { AssetLoadingProgress, subscribeAssetProgress } from './engine/assetQueue';
 import { WorldEngine } from './engine/WorldEngine';
 import {
   CameraMode,
@@ -59,10 +61,29 @@ export default function App() {
   );
   const [webglError, setWebglError] = useState<string | null>(null);
   const [worldReady, setWorldReady] = useState(false);
+  const [assetProgress, setAssetProgress] = useState<AssetLoadingProgress>({
+    total: 14,
+    loaded: 0,
+    percent: 0,
+    currentLabel: 'Initializing 3D world...',
+    allDone: false,
+  });
+  const [loadingScreenMounted, setLoadingScreenMounted] = useState(true);
 
-  const overlayActive = openDrawer !== null || mapOpen;
+  const allAssetsLoaded = worldReady && assetProgress.allDone;
+  const overlayActive = openDrawer !== null || mapOpen || !allAssetsLoaded;
   const overlayActiveRef = useRef(overlayActive);
   overlayActiveRef.current = overlayActive;
+
+  useEffect(() => {
+    return subscribeAssetProgress(setAssetProgress);
+  }, []);
+
+  useEffect(() => {
+    if (!allAssetsLoaded) return;
+    const timer = window.setTimeout(() => setLoadingScreenMounted(false), 550);
+    return () => window.clearTimeout(timer);
+  }, [allAssetsLoaded]);
 
   useEffect(() => {
     const mount = canvasMountRef.current;
@@ -190,14 +211,12 @@ export default function App() {
         </div>
       )}
 
+      {loadingScreenMounted && !webglError && (
+        <LoadingScreen progress={assetProgress} visible={!allAssetsLoaded} />
+      )}
+
       {/* Minimal Top Bar — Zero Center Viewport Occlusion */}
       <header className="fixed top-4 inset-x-4 sm:inset-x-6 z-20 flex items-center justify-end gap-4 pointer-events-none">
-        {!worldReady && !webglError && (
-          <div className="pointer-events-none mr-auto flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#181615]/88 border border-white/12 text-xs font-medium text-[#d6cec4] whitespace-nowrap">
-            <span className="w-2 h-2 rounded-full bg-[#f59e0b] animate-pulse" />
-            <span>Loading 3D world...</span>
-          </div>
-        )}
         {/* Optional Active Route Guide */}
         {activeRouteMeta && (
           <div className="pointer-events-auto mr-auto flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#181615]/92 border border-white/12 text-xs font-medium text-[#fbbf24] whitespace-nowrap">

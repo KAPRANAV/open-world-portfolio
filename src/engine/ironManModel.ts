@@ -1,6 +1,13 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { backgroundGlbQueue, waitForInitialWorldReady, yieldFrames } from './assetQueue';
+import {
+  backgroundGlbQueue,
+  completeAssetTask,
+  createConfiguredGltfLoader,
+  loadGltfWithRetry,
+  registerAssetTask,
+  waitForInitialWorldReady,
+  yieldFrames,
+} from './assetQueue';
 
 export interface HeroIronManRig {
   root: THREE.Group;
@@ -274,12 +281,18 @@ export function createHeroIronMan(_isSoftwareGl: boolean): HeroIronManRig {
   const _bonePos = new THREE.Vector3();
   const _invRootQuat = new THREE.Quaternion();
   let loadStarted = false;
+  let loadPromise: Promise<void> | null = null;
+  registerAssetTask('hero-ironman', 'Loading Iron Man hero...');
 
-  const startLoad = () => {
-    if (loadStarted || disposed) return;
+  const startLoad = (): Promise<void> => {
+    if (loadPromise) return loadPromise;
+    if (disposed) {
+      completeAssetTask('hero-ironman');
+      return Promise.resolve();
+    }
     loadStarted = true;
-    new GLTFLoader()
-      .loadAsync('/iron_man_fortnite.glb')
+    const loader = createConfiguredGltfLoader();
+    loadPromise = loadGltfWithRetry(loader, '/iron_man_fortnite.glb')
       .then((gltf) => {
       if (disposed) return;
       const model = gltf.scene;
@@ -360,15 +373,19 @@ export function createHeroIronMan(_isSoftwareGl: boolean): HeroIronManRig {
     })
     .catch((err) => {
       console.error('Failed to load Iron Man model:', err);
+    })
+    .finally(() => {
+      completeAssetTask('hero-ironman', 'Iron Man ready');
     });
+    return loadPromise;
   };
 
-  // Defer Iron Man GLB (~13.9 MB) until critical car & terrain assets are ready
+  // Defer Iron Man GLB until critical car & terrain assets are ready
   void waitForInitialWorldReady().then(() =>
     backgroundGlbQueue.enqueue(async () => {
       if (disposed || loadStarted) return;
       await yieldFrames(2);
-      startLoad();
+      await startLoad();
     }),
   );
 

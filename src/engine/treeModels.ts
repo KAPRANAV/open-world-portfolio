@@ -1,6 +1,14 @@
 import * as THREE from 'three';
-import { GLTFLoader, GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { backgroundGlbQueue, waitForInitialWorldReady, yieldFrames } from './assetQueue';
+import type { GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
+import {
+  backgroundGlbQueue,
+  completeAssetTask,
+  createConfiguredGltfLoader,
+  loadGltfWithRetry,
+  registerAssetTask,
+  waitForInitialWorldReady,
+  yieldFrames,
+} from './assetQueue';
 
 export type TreeKind = 'conifer' | 'broadleaf';
 
@@ -265,63 +273,99 @@ export async function loadTreePrototypes(
   attachWind?: (mat: THREE.MeshStandardMaterial, swayScale: number) => void,
   onConifersReady?: (conifers: TreePrototype[]) => void | Promise<void>,
 ): Promise<TreePrototypeLibrary> {
+  registerAssetTask('tree-fur', 'Loading pine forest trees...');
+  registerAssetTask('tree-animate', 'Loading animated trees...');
+  registerAssetTask('tree-beech', 'Loading beech trees...');
+  registerAssetTask('tree-maple', 'Loading maple trees...');
+
   await waitForInitialWorldReady();
 
-  const loader = new GLTFLoader();
+  const loader = createConfiguredGltfLoader();
   loader.register((parser) => createSpecGlossPlugin(parser));
 
   const conifers: TreePrototype[] = [];
   const broadleafs: TreePrototype[] = [];
 
   await backgroundGlbQueue.enqueue(async () => {
-    const furGltf = await loader.loadAsync('/trees/fur_tree.glb');
-    furGltf.scene.updateMatrixWorld(true);
-    const furProto = buildPrototypeFromEntries(
-      'fur-tree',
-      'conifer',
-      collectMeshes(furGltf.scene),
-      8.8,
-      6.4,
-      maxAnisotropy,
-      attachWind,
-    );
-    if (furProto) conifers.push(furProto);
-    if (onConifersReady) {
-      await onConifersReady(conifers);
+    try {
+      const furGltf = await loadGltfWithRetry(loader, '/trees/fur_tree.glb');
+      furGltf.scene.updateMatrixWorld(true);
+      const furProto = buildPrototypeFromEntries(
+        'fur-tree',
+        'conifer',
+        collectMeshes(furGltf.scene),
+        8.8,
+        6.4,
+        maxAnisotropy,
+        attachWind,
+      );
+      if (furProto) conifers.push(furProto);
+      if (onConifersReady) {
+        await onConifersReady(conifers);
+      }
+    } catch (err) {
+      console.warn('Failed to load fur_tree.glb:', err);
+    } finally {
+      completeAssetTask('tree-fur', 'Pine trees ready');
     }
-    await yieldFrames(2);
-
-    const animGltf = await loader.loadAsync('/trees/tree_animate.glb');
-    animGltf.scene.updateMatrixWorld(true);
-    const animProto = buildPrototypeFromEntries(
-      'tree-animate',
-      'broadleaf',
-      collectMeshes(animGltf.scene),
-      7.2,
-      10.0,
-      maxAnisotropy,
-      attachWind,
-    );
-    if (animProto) broadleafs.push(animProto);
-    await yieldFrames(2);
-
-    const beechGltf = await loader.loadAsync('/trees/realistic_tree_models_for_games.glb');
-    beechGltf.scene.updateMatrixWorld(true);
-    const beechProto = buildPrototypeFromEntries(
-      'euro-beech',
-      'broadleaf',
-      collectMeshes(beechGltf.scene),
-      8.0,
-      9.2,
-      maxAnisotropy,
-      attachWind,
-    );
-    if (beechProto) broadleafs.push(beechProto);
-    await yieldFrames(2);
-
-    const mapleGltf = await loader.loadAsync('/trees/maple_trees.glb');
-    broadleafs.push(...splitMaplePrototypes(mapleGltf.scene, maxAnisotropy, attachWind));
+    await yieldFrames(1);
   });
+
+  await Promise.all([
+    backgroundGlbQueue.enqueue(async () => {
+      try {
+        const animGltf = await loadGltfWithRetry(loader, '/trees/tree_animate.glb');
+        animGltf.scene.updateMatrixWorld(true);
+        const animProto = buildPrototypeFromEntries(
+          'tree-animate',
+          'broadleaf',
+          collectMeshes(animGltf.scene),
+          7.2,
+          10.0,
+          maxAnisotropy,
+          attachWind,
+        );
+        if (animProto) broadleafs.push(animProto);
+      } catch (err) {
+        console.warn('Failed to load tree_animate.glb:', err);
+      } finally {
+        completeAssetTask('tree-animate', 'Animated trees ready');
+      }
+      await yieldFrames(1);
+    }),
+    backgroundGlbQueue.enqueue(async () => {
+      try {
+        const beechGltf = await loadGltfWithRetry(loader, '/trees/realistic_tree_models_for_games.glb');
+        beechGltf.scene.updateMatrixWorld(true);
+        const beechProto = buildPrototypeFromEntries(
+          'euro-beech',
+          'broadleaf',
+          collectMeshes(beechGltf.scene),
+          8.0,
+          9.2,
+          maxAnisotropy,
+          attachWind,
+        );
+        if (beechProto) broadleafs.push(beechProto);
+      } catch (err) {
+        console.warn('Failed to load realistic_tree_models_for_games.glb:', err);
+      } finally {
+        completeAssetTask('tree-beech', 'Beech trees ready');
+      }
+      await yieldFrames(1);
+    }),
+    backgroundGlbQueue.enqueue(async () => {
+      try {
+        const mapleGltf = await loadGltfWithRetry(loader, '/trees/maple_trees.glb');
+        broadleafs.push(...splitMaplePrototypes(mapleGltf.scene, maxAnisotropy, attachWind));
+      } catch (err) {
+        console.warn('Failed to load maple_trees.glb:', err);
+      } finally {
+        completeAssetTask('tree-maple', 'Maple trees ready');
+      }
+      await yieldFrames(1);
+    }),
+  ]);
 
   const dispose = () => {
     const seenMats = new Set<THREE.Material>();
