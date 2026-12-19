@@ -1,0 +1,6 @@
+{
+  "name": "Velodrive Studio — 3D Open-World Portfolio",
+  "description": "An interactive 3D open-world driving portfolio featuring responsive vehicle physics, a procedurally generated textured city, dynamic day-night cycles, and mobile-optimized WebGL rendering.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
