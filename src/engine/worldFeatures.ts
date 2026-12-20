@@ -350,6 +350,7 @@ export function buildPortfolioFlexDisplay(params: {
   track: <T extends { dispose: () => void }>(item: T) => T;
   coreGroup: THREE.Group;
   boxColliders: StaticBoxCollider[];
+  cylinderColliders: StaticCylinderCollider[];
 }): {
   ringMesh: THREE.Mesh;
   lanternMesh: THREE.Mesh;
@@ -375,7 +376,7 @@ export function buildPortfolioFlexDisplay(params: {
     isSoftwareGl,
     track,
     coreGroup,
-    boxColliders,
+    cylinderColliders,
   } = params;
 
   const baseH = terrainHeightAt(x, z);
@@ -502,18 +503,17 @@ export function buildPortfolioFlexDisplay(params: {
 
   coreGroup.add(flexGroup);
 
-  // Register compact solid collider covering the billboard plinths so car doesn't clip through posts
-  const cos = Math.abs(Math.cos(rotY));
-  const sin = Math.abs(Math.sin(rotY));
-  const halfX = 4.6 * cos + 1.2 * sin;
-  const halfZ = 4.6 * sin + 1.2 * cos;
-  boxColliders.push({
-    minX: x - halfX,
-    maxX: x + halfX,
-    minZ: z - halfZ,
-    maxZ: z + halfZ,
-    height: baseH + 7.2,
-  });
+  // Register compact cylinder colliders along the actual rotated billboard span (no oversized AABB corners)
+  const cosR = Math.cos(rotY);
+  const sinR = Math.sin(rotY);
+  for (const offset of [-3.0, 0, 3.0]) {
+    cylinderColliders.push({
+      x: x + offset * cosR,
+      z: z - offset * sinR,
+      radius: 0.72,
+      height: 7.2,
+    });
+  }
 
   // Glowing discovery ring placed cleanly in the viewing bay in front of the Flex Board
   const frontDirX = Math.sin(rotY);

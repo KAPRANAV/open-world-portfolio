@@ -25,6 +25,7 @@ export class ProceduralAudioEngine {
   // Surface noise (drift / water splash)
   private surfaceNoiseGain: GainNode | null = null;
   private surfaceFilter: BiquadFilterNode | null = null;
+  private sharedNoiseBuf: AudioBuffer | null = null;
 
   public toggle(): boolean {
     if (this.enabled) {
@@ -52,6 +53,7 @@ export class ProceduralAudioEngine {
       const noiseBuf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
       const data = noiseBuf.getChannelData(0);
       for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+      this.sharedNoiseBuf = noiseBuf;
 
       // 1) Car deep 4x4 engine
       const carFilter = this.ctx.createBiquadFilter();
@@ -217,6 +219,54 @@ export class ProceduralAudioEngine {
     gain.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + 0.16);
+  }
+
+  /**
+   * Procedural rolling thunderclap for rainy season storms.
+   */
+  public playThunder(intensity = 1.0): void {
+    if (!this.enabled || !this.ctx || !this.masterGain || !this.sharedNoiseBuf) return;
+    const now = this.ctx.currentTime;
+    const clamped = Math.max(0.4, Math.min(1.4, intensity));
+
+    // Filtered noise crack + rolling rumble
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.sharedNoiseBuf;
+    noise.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.Q.value = 1.1;
+    filter.frequency.setValueAtTime(540 * clamped, now);
+    filter.frequency.exponentialRampToValueAtTime(140, now + 0.45);
+    filter.frequency.exponentialRampToValueAtTime(48, now + 2.5);
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.001, now);
+    env.gain.linearRampToValueAtTime(0.48 * clamped, now + 0.06);
+    env.gain.exponentialRampToValueAtTime(0.18 * clamped, now + 0.45);
+    env.gain.linearRampToValueAtTime(0.24 * clamped, now + 0.72);
+    env.gain.exponentialRampToValueAtTime(0.001, now + 2.65);
+
+    noise.connect(filter);
+    filter.connect(env);
+    env.connect(this.masterGain);
+    noise.start(now);
+    noise.stop(now + 2.7);
+
+    // Sub-bass pressure wave
+    const sub = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(58, now);
+    sub.frequency.exponentialRampToValueAtTime(26, now + 1.8);
+    subGain.gain.setValueAtTime(0.001, now);
+    subGain.gain.linearRampToValueAtTime(0.32 * clamped, now + 0.08);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 1.9);
+    sub.connect(subGain);
+    subGain.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 1.95);
   }
 
   public dispose(): void {

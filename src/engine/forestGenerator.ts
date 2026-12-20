@@ -83,6 +83,7 @@ export interface ForestWorldBundle {
     playerHeading: number,
     vehicleNoiseRadius: number,
     hornPulseActive: boolean,
+    thunderFlash?: number,
   ) => void;
   dispose: () => void;
 }
@@ -620,6 +621,7 @@ export function buildForestWorld(
       track,
       coreGroup,
       boxColliders,
+      cylinderColliders,
     });
     beacons.push({
       zoneId: zone.id,
@@ -1259,6 +1261,7 @@ export function buildForestWorld(
     playerHeading: number,
     vehicleNoiseRadius: number,
     hornPulseActive: boolean,
+    thunderFlash = 0,
   ) => {
     waterUniforms.uTime.value = elapsed;
     waterUniforms.uNightFactor.value = nightFactor;
@@ -1274,6 +1277,9 @@ export function buildForestWorld(
       playerHeading,
       vehicleNoiseRadius,
       hornPulseActive,
+      activeEnvPreset,
+      nightFactor,
+      thunderFlash,
     );
 
     // 3. Update active atmospheric weather particles around the vehicle

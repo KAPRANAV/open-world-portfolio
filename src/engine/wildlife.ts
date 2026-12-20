@@ -9,6 +9,7 @@ import {
   WORLD_PLAY_RADIUS,
 } from './terrain';
 import { ForestTextureLibrary } from './textures';
+import { EnvironmentPreset } from '../types/portfolio';
 import { createSpecGlossPlugin } from './treeModels';
 import {
   backgroundGlbQueue,
@@ -119,6 +120,9 @@ export interface WildlifeSystem {
     playerHeading: number,
     vehicleNoiseRadius: number,
     hornPulseActive: boolean,
+    envPreset?: EnvironmentPreset,
+    nightFactor?: number,
+    thunderFlash?: number,
   ) => void;
   dispose: () => void;
 }
@@ -1584,7 +1588,14 @@ export function createWildlifeSystem(
     playerHeading: number,
     vehicleNoiseRadius: number,
     hornPulseActive: boolean,
+    envPreset: EnvironmentPreset = 'sakura',
+    nightFactor = 0,
+    thunderFlash = 0,
   ) => {
+    const isRain = envPreset === 'rainy';
+    const isSnow = envPreset === 'snowfall';
+    const isNight = nightFactor > 0.55;
+    const thunderStartle = isRain && thunderFlash > 0.55;
     let godzillaActor: WildlifeActor | undefined;
     let kuramaActor: WildlifeActor | undefined;
     for (let k = 0; k < actors.length; k++) {
@@ -1659,14 +1670,55 @@ export function createWildlifeSystem(
           a.state = 'flee';
           a.stateTimer = a.timid ? 4.8 : 3.8;
           planFleePath(a, playerX, playerZ);
+          // Herd cohesion: alert nearby same-species herd mates to flee together
+          if (a.species === 'deer' || a.species === 'elephant') {
+            for (let h = 0; h < actors.length; h++) {
+              if (h === i) continue;
+              const mate = actors[h];
+              if (mate.species === a.species && mate.state !== 'flee') {
+                if (Math.hypot(mate.x - a.x, mate.z - a.z) < 16.5) {
+                  mate.state = 'flee';
+                  mate.stateTimer = mate.timid ? 4.2 : 3.2;
+                  planFleePath(mate, playerX, playerZ);
+                }
+              }
+            }
+          }
         } else if (distPlayer < 16 && a.replanCooldown <= 0) {
           // Dynamically replan escape corridor if the vehicle actively pursues the animal
           planFleePath(a, playerX, playerZ);
           a.stateTimer = Math.max(a.stateTimer, 3.2);
         }
+      } else if (thunderStartle && distPlayer < 95 && a.replanCooldown <= 0) {
+        // Sudden thunderclap startles wildlife: timid species bolt for cover, larger ones snap alert
+        if (a.timid && a.state !== 'flee') {
+          a.state = 'flee';
+          a.stateTimer = 3.2;
+          planFleePath(a, playerX, playerZ);
+        } else if (a.state === 'idle') {
+          a.state = 'alert';
+          a.stateTimer = 1.6;
+        }
       } else if (distPlayer < alertTriggerRange && a.state === 'idle') {
         a.state = 'alert';
         a.stateTimer = 0.95;
+      } else if (a.timid && !a.outsideFence && a.state !== 'flee') {
+        // Predator-prey awareness: deer & rabbits bolt if a predator prowls nearby
+        for (let pIdx = 0; pIdx < actors.length; pIdx++) {
+          const pred = actors[pIdx];
+          if (
+            pred.species === 'lion' ||
+            pred.species === 'tiger' ||
+            pred.species === 'fox'
+          ) {
+            if (Math.hypot(pred.x - a.x, pred.z - a.z) < 15.0) {
+              a.state = 'flee';
+              a.stateTimer = 3.6;
+              planFleePath(a, pred.x, pred.z);
+              break;
+            }
+          }
+        }
       }
 
       // Reset body posture offsets smoothly unless overridden by species-specific idle
@@ -1695,8 +1747,18 @@ export function createWildlifeSystem(
 
         // UNIQUE PER-SPECIES IDLE ANIMATIONS
         const t = elapsed + i * 1.91;
+        const nearRiver =
+          Math.abs(a.x - riverCenterX(a.z)) < riverHalfWidth(a.z) + 4.5;
+        if (isSnow && a.idleVariant === 2) {
+          // Occasional gentle head shake to shed falling snow
+          desiredHeadRotZ = Math.sin(t * 14.0) * 0.16 * Math.max(0, Math.sin(t * 1.2));
+        }
         if (a.species === 'deer') {
-          if (a.idleVariant === 0) {
+          if (nearRiver && a.idleVariant === 0) {
+            // Drinking cautiously at the riverbank
+            desiredHeadRotX = 0.78 + Math.sin(t * 2.6) * 0.06;
+            desiredHeadRotY = Math.sin(t * 0.6) * 0.1;
+          } else if (a.idleVariant === 0) {
             // Grazing clover: deep head dip with rhythmic nibbling chew
             desiredHeadRotX = 0.62 + Math.sin(t * 4.4) * 0.08;
             desiredHeadRotY = Math.sin(t * 0.9) * 0.18;
@@ -1907,6 +1969,21 @@ export function createWildlifeSystem(
             a.targetX = Math.cos(stepAng) * ringR;
             a.targetZ = Math.sin(stepAng) * ringR;
             a.stateTimer = a.species === 'kurama' ? 10.5 : 14.0;
+          } else if (isRain && a.timid && foliageCovers.length > 0) {
+            // In rain, timid wildlife seeks shelter under nearby dense tree canopy
+            let bestCover = foliageCovers[0];
+            let bestDist = Infinity;
+            for (let cIdx = 0; cIdx < foliageCovers.length; cIdx += 3) {
+              const fc = foliageCovers[cIdx];
+              const d = Math.hypot(fc.x - a.x, fc.z - a.z);
+              if (d < bestDist && isSafeDryLand(fc.x, fc.z, 2.2)) {
+                bestDist = d;
+                bestCover = fc;
+              }
+            }
+            a.targetX = bestCover.x + Math.sin(i * 3.1) * 1.4;
+            a.targetZ = bestCover.z + Math.cos(i * 2.7) * 1.4;
+            a.stateTimer = 6.0 + (i % 3);
           } else {
             const roamR =
               a.species === 'trex_run' || a.species === 'trex_anim'
@@ -1962,40 +2039,35 @@ export function createWildlifeSystem(
           }
         }
       } else if (a.outsideFence) {
-        // Dedicated opposite-side orbital patrol outside the wooden fence
-        let walkSpd = a.species === 'godzilla' ? 9.5 : 22.0;
+        // Keep Kurama & Godzilla on opposite sides of the outer ring with matched angular speeds
         const curAng = Math.atan2(a.z, a.x);
         const minR = getOuterMinR(a.species);
         const maxR = getOuterMaxR(a.species);
         const targetR = THREE.MathUtils.clamp(
-          minR + 8.0 + Math.sin(elapsed * 0.16 + i * 2.1) * 7.0,
+          minR + 10.0 + Math.sin(elapsed * 0.14 + i * 2.1) * 6.0,
           minR,
           maxR,
         );
 
-        let nextAng = curAng + (walkSpd / targetR) * dt;
-
-        // Keep Kurama on the exact opposite side (~180 deg) from Godzilla using clean hysteresis (no stuttering)
-        let kuramaDoneRunning = false;
+        let walkSpd = a.species === 'godzilla' ? 10.5 : 14.2;
         if (a.species === 'kurama' && godzillaActor) {
           const gAng = Math.atan2(godzillaActor.z, godzillaActor.x);
-          const oppAng = gAng + Math.PI;
-          let angDiff = oppAng - curAng;
-          while (angDiff > Math.PI) angDiff -= Math.PI * 2;
-          while (angDiff < -Math.PI) angDiff += Math.PI * 2;
-          // Run smoothly at full stride until slightly ahead of the opposite point, then pause calmly
-          if (angDiff <= -0.18 || (angDiff < 0.02 && a.stateTimer <= 0)) {
-            kuramaDoneRunning = true;
-          } else {
-            const stepSign = angDiff >= 0 ? 1 : -1;
-            nextAng = curAng + stepSign * (walkSpd / targetR) * dt;
+          let relAng = curAng - gAng;
+          while (relAng > Math.PI) relAng -= Math.PI * 2;
+          while (relAng < -Math.PI) relAng += Math.PI * 2;
+          // If Kurama gets within 125 deg of Godzilla, speed up smoothly to pull back to the opposite side
+          if (Math.abs(relAng) < 2.18) {
+            walkSpd = 24.5;
           }
         }
 
+        const nextAng = curAng + (walkSpd / targetR) * dt;
+        const kuramaDoneRunning = false;
+
         if (kuramaDoneRunning) {
           a.state = 'idle';
-          a.stateTimer = 4.5;
-          a.idleVariant = (a.idleVariant + 1) % 3;
+          a.stateTimer = 3.8 + (i % 2) * 1.2;
+          a.idleVariant = (a.idleVariant + 1) % 2;
         } else {
           const tx = Math.cos(nextAng) * targetR;
           const tz = Math.sin(nextAng) * targetR;
@@ -2118,7 +2190,18 @@ export function createWildlifeSystem(
                         ? 4.6
                         : 6.4;
 
-          const targetSpd = isFlee ? fleeSpd : baseWalk;
+          const isPredator =
+            a.species === 'fox' || a.species === 'lion' || a.species === 'tiger';
+          const weatherWalkMult = isRain
+            ? 0.78
+            : isSnow
+              ? 0.82
+              : isNight && isPredator
+                ? 1.22
+                : isNight && a.timid
+                  ? 0.85
+                  : 1.0;
+          const targetSpd = isFlee ? fleeSpd : baseWalk * weatherWalkMult;
           const steerRate = isFlee ? 6.5 : 3.2;
 
           a.velX = THREE.MathUtils.damp(a.velX, steerOut.x * targetSpd, steerRate, dt);
@@ -2190,7 +2273,7 @@ export function createWildlifeSystem(
 
       if (a.isGlb && a.mixer) {
         if (a.root.visible) {
-          if (distPlayer > 65) {
+          if (distPlayer > 65 && !a.outsideFence) {
             a.mixerAccum = (a.mixerAccum ?? 0) + dt;
             if (a.mixerAccum >= 0.05) {
               a.mixer.update(a.mixerAccum);
@@ -2267,25 +2350,17 @@ export function createWildlifeSystem(
                 : pKind === 'blast'
                   ? 'Armature|attack01'
                   : 'Armature|skill01_1';
-            switchActorAction(a, powerClip, 0.2, 0.95);
+            switchActorAction(a, powerClip, 0.22, 1.0);
           } else if (isMoving) {
-            // Sync gallop cycle rate (0.867s clip) to ground speed so paws plant without sliding
-            const runRate = THREE.MathUtils.clamp(0.46 * (a.speed / 22.0), 0.25, 0.54);
-            switchActorAction(a, 'Armature|run', 0.28, runRate);
+            // Natural quadruped gallop cadence matched to 24.5 m/s patrol speed
+            const runRate = THREE.MathUtils.clamp(0.95 * (a.speed / 24.5), 0.65, 1.3);
+            switchActorAction(a, 'Armature|run', 0.26, runRate);
           } else if (a.state === 'alert') {
-            const alertClip =
-              a.idleVariant === 0
-                ? 'Armature|skill02'
-                : a.idleVariant === 1
-                  ? 'Armature|attack01'
-                  : 'Armature|skill01_1';
-            switchActorAction(a, alertClip, 0.24, 0.95);
+            switchActorAction(a, 'Armature|atstand', 0.28, 0.95);
           } else if (a.idleVariant === 0) {
-            switchActorAction(a, 'Armature|stand', 0.32, 0.9);
-          } else if (a.idleVariant === 1) {
-            switchActorAction(a, 'Armature|atstand', 0.32, 0.9);
+            switchActorAction(a, 'Armature|stand', 0.34, 0.9);
           } else {
-            switchActorAction(a, 'Armature|skill03', 0.32, 0.9);
+            switchActorAction(a, 'Armature|atstand', 0.34, 0.9);
           }
         }
 
@@ -2471,6 +2546,10 @@ export function createWildlifeSystem(
       const wadingSink = waterDepth > 0.04 ? Math.min(0.28, waterDepth * 0.45) : 0;
       a.root.position.set(a.x, groundY - wadingSink + a.hopHeight, a.z);
       a.root.rotation.y = a.heading;
+      if (!a.isGlb) {
+        // Subtle natural breathing motion
+        a.bodyGroup.scale.y = 1 + Math.sin(elapsed * 2.2 + i) * 0.015;
+      }
 
       if (powerActive) {
         if (a.godzillaPower) {
@@ -2481,31 +2560,52 @@ export function createWildlifeSystem(
       }
     }
 
-    // 2. Update realistic soaring & flapping birds with two-joint wings
+    // 2. Update realistic soaring, swooping & reactive birds with two-joint wings
+    const birdAltMult = isRain ? 0.82 : isNight ? 0.88 : 1.0;
+    const baseFlapMult = isRain ? 1.28 : thunderFlash > 0.25 ? 1.75 : 1.0;
     for (let i = 0; i < birds.length; i++) {
       const b = birds[i];
-      b.angle += b.angularSpeed * dt;
-      const bx = b.centerX + Math.cos(b.angle) * b.orbitRadius;
-      const bz = b.centerZ + Math.sin(b.angle) * b.orbitRadius;
-      const by = b.altitude + Math.sin(elapsed * 0.75 + i) * 1.6;
-      b.root.position.set(bx, by, bz);
+      const prevAng = b.angle;
+      const spdScale = (isRain ? 1.15 : isNight ? 0.78 : 1.0) * (thunderFlash > 0.35 ? 1.35 : 1.0);
+      b.angle += b.angularSpeed * spdScale * dt;
+
+      // Thermal figure-8 / wandering radius modulation + vertical swoop
+      const thermalR = b.orbitRadius + Math.sin(elapsed * 0.32 + b.flapPhase) * 6.5;
+      const bx = b.centerX + Math.cos(b.angle) * thermalR;
+      const bz = b.centerZ + Math.sin(b.angle) * thermalR;
+      const prevBy = b.altitude * birdAltMult + Math.sin((elapsed - dt) * 0.68 + i) * 2.4;
+      const by = b.altitude * birdAltMult + Math.sin(elapsed * 0.68 + i) * 2.4;
+      const climbRate = (by - prevBy) / Math.max(dt, 0.001);
+
+      // Startle climb if Iron Man flies close or horn honks nearby
+      const distBirdPlayer = Math.hypot(bx - playerX, bz - playerZ);
+      const birdStartled =
+        (distBirdPlayer < 26 && (hornPulseActive || thunderFlash > 0.3)) ||
+        distBirdPlayer < 14;
+
+      b.root.position.set(bx, by + (birdStartled ? 2.5 : 0), bz);
 
       const tx = -Math.sin(b.angle) * Math.sign(b.angularSpeed);
       const tz = Math.cos(b.angle) * Math.sign(b.angularSpeed);
-      const bank = Math.sign(b.angularSpeed) * 0.26;
-      b.root.rotation.set(0, Math.atan2(-tx, -tz), bank);
+      const turnRate = (b.angle - prevAng) / Math.max(dt, 0.001);
+      const bank = THREE.MathUtils.clamp(turnRate * 1.4, -0.45, 0.45);
+      const pitch = THREE.MathUtils.clamp(climbRate * 0.08 + (birdStartled ? 0.25 : 0), -0.32, 0.35);
+      b.root.rotation.set(pitch, Math.atan2(-tx, -tz), bank);
 
-      // Alternate between active wingbeats and thermal gliding (realistic raptor/heron flight!)
+      // Flap actively when climbing or startled; glide smoothly when descending
       const glideCycle = Math.sin(elapsed * 0.55 + b.flapPhase);
-      const flapStrength = glideCycle > b.glideBias ? 0.12 : 1.0;
-      const beat = Math.sin(elapsed * b.flapRate + b.flapPhase) * 0.52 * flapStrength;
-      const wristLag = Math.sin(elapsed * b.flapRate + b.flapPhase - 0.7) * 0.42 * flapStrength;
+      const climbing = climbRate > 0.15 || birdStartled;
+      const flapStrength = climbing ? 1.05 : glideCycle > b.glideBias && !isRain ? 0.08 : 0.85;
+      const flapRateNow = b.flapRate * baseFlapMult * (birdStartled ? 1.45 : 1.0);
+      const beat = Math.sin(elapsed * flapRateNow + b.flapPhase) * 0.54 * flapStrength;
+      const wristLag =
+        Math.sin(elapsed * flapRateNow + b.flapPhase - 0.7) * 0.44 * flapStrength;
 
-      b.leftInnerWing.rotation.z = -beat;
+      b.leftInnerWing.rotation.z = -beat + (flapStrength < 0.2 ? 0.08 : 0);
       b.leftOuterWing.rotation.z = -wristLag;
-      b.rightInnerWing.rotation.z = beat;
+      b.rightInnerWing.rotation.z = beat - (flapStrength < 0.2 ? 0.08 : 0);
       b.rightOuterWing.rotation.z = wristLag;
-      b.tailFan.rotation.x = Math.sin(elapsed * 1.5 + i) * 0.08;
+      b.tailFan.rotation.x = Math.sin(elapsed * 1.5 + i) * 0.08 - pitch * 0.5;
     }
   };
 

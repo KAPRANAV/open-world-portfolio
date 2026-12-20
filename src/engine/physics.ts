@@ -440,7 +440,7 @@ export class WoodlandPhysics {
 
     if (im.isLanded && active && (vertInput > 0.05 || Math.abs(throttleInput) > 0.05)) {
       im.isLanded = false;
-      im.vy = 8.2;
+      im.vy = vertInput > 0.05 ? 6.4 : 4.2;
     }
 
     if (!im.isLanded) {
@@ -543,12 +543,12 @@ export class WoodlandPhysics {
         im.vy = 0;
         if (vertInput <= -0.05 || !active) {
           im.isLanded = true;
-          im.vx *= 0.25;
-          im.vz *= 0.25;
+          im.vx *= 0.6;
+          im.vz *= 0.6;
         }
       }
     } else {
-      im.y = groundH;
+      im.y = THREE.MathUtils.damp(im.y, groundH, 14, dt);
       im.vx *= Math.exp(-8 * dt);
       im.vz *= Math.exp(-8 * dt);
       im.vy = 0;

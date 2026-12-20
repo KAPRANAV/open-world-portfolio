@@ -92,6 +92,7 @@ export class RapierPortfolioCar {
   // Recovery timers
   private upsideDownTimer = 0;
   private flipCooldown = 0;
+  private smoothedSteer = 0;
 
   // Visual parts from default.glb
   private chassisObj: THREE.Object3D | null = null;
@@ -271,12 +272,12 @@ export class RapierPortfolioCar {
         .setFriction(0.4),
       this.chassisBody,
     );
-    // Bumper collider
+    // Bumper collider (raised slightly so it never snags on terrain ridges or bridge ramps)
     this.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(1.5, 0.5, 0.9)
-        .setTranslation(0.1, -0.2, 0)
+      RAPIER.ColliderDesc.cuboid(1.45, 0.34, 0.85)
+        .setTranslation(0.1, 0.02, 0)
         .setMass(0)
-        .setFriction(0.4),
+        .setFriction(0.35),
       this.chassisBody,
     );
 
@@ -691,7 +692,14 @@ export class RapierPortfolioCar {
     }
     brake *= this.brakeAmplitude * dt;
 
-    const steer = rawSteering * this.steeringAmplitude;
+    const steerSpeedFactor = 1 / (1 + this.speed * 0.025);
+    this.smoothedSteer = THREE.MathUtils.damp(
+      this.smoothedSteer,
+      rawSteering * steerSpeedFactor,
+      11,
+      dt,
+    );
+    const steer = this.smoothedSteer * this.steeringAmplitude;
     this.controller.setWheelSteering(0, steer);
     this.controller.setWheelSteering(1, steer);
 

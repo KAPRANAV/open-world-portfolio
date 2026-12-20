@@ -138,6 +138,10 @@ export class WorldEngine {
   private physicsAccum = 0;
   private telemetryTimer = 0;
   private hornPulseTimer = 0;
+  private thunderTimer = 4.5;
+  private thunderFlash = 0;
+  private thunderSoundDelay = -1;
+  private pendingThunderIntensity = 1.0;
   private fpsSamples = 0;
   private fpsAccum = 0;
   private currentFps = 60;
@@ -214,7 +218,7 @@ export class WorldEngine {
     this.scene.environmentIntensity = 0.62;
     pmrem.dispose();
 
-    // Procedural Atmospheric Forest Sky Dome with Sun Disc & Starry Night
+    // Procedural Atmospheric Forest Sky Dome with Sun Disc, Drifting Clouds & Starry Night
     this.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -225,6 +229,8 @@ export class WorldEngine {
         uSunDir: { value: new THREE.Vector3(0.4, 0.55, 0.5).normalize() },
         uSunColor: { value: new THREE.Color(0xfff1cf) },
         uNightFactor: { value: 0 },
+        uCloudCover: { value: 0.34 },
+        uTime: { value: 0 },
       },
       vertexShader: `
         varying vec3 vDir;
@@ -240,6 +246,8 @@ export class WorldEngine {
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
         uniform float uNightFactor;
+        uniform float uCloudCover;
+        uniform float uTime;
         varying vec3 vDir;
 
         float hash(vec3 p) {
@@ -248,19 +256,62 @@ export class WorldEngine {
           return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
         }
 
+        float hash2(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+
+        float noise2(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash2(i + vec2(0.0, 0.0)), hash2(i + vec2(1.0, 0.0)), u.x),
+            mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }
+
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 3; i++) {
+            v += a * noise2(p);
+            p = p * 2.03 + vec2(13.7, 7.3);
+            a *= 0.5;
+          }
+          return v;
+        }
+
         void main() {
           vec3 dir = normalize(vDir);
           float h = clamp(dir.y * 1.15, 0.0, 1.0);
-          vec3 sky = mix(uHorizonColor, uTopColor, pow(h, 0.56));
+          vec3 sky = mix(uHorizonColor, uTopColor, pow(h, 0.52));
 
-          float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-          sky += uSunColor * pow(sunDot, 44.0) * 0.6;
-          sky += uSunColor * smoothstep(0.9965, 0.9993, sunDot) * 1.35;
+          // Soft Mie atmospheric horizon scatter
+          float horizonScatter = pow(1.0 - max(dir.y, 0.0), 3.6);
+          sky = mix(sky, uHorizonColor * 1.06, horizonScatter * 0.45);
+
+          vec3 sunDirN = normalize(uSunDir);
+          float sunDot = max(dot(dir, sunDirN), 0.0);
+          sky += uSunColor * pow(sunDot, 28.0) * 0.42 * (1.0 - uCloudCover * 0.55);
+          sky += uSunColor * smoothstep(0.9968, 0.9994, sunDot) * 1.45 * (1.0 - uCloudCover * 0.7);
+
+          // Procedural drifting cloud layer above horizon
+          if (dir.y > 0.02) {
+            vec2 cloudUv = dir.xz / (dir.y + 0.22) * 1.15 + vec2(uTime * 0.012, uTime * 0.004);
+            float n = fbm(cloudUv);
+            float cloudMask = smoothstep(0.72 - uCloudCover * 0.45, 0.92 - uCloudCover * 0.25, n);
+            cloudMask *= smoothstep(0.02, 0.2, dir.y);
+            vec3 cloudBase = mix(uHorizonColor * 0.95, vec3(0.98, 0.97, 0.95), 1.0 - uNightFactor * 0.78);
+            cloudBase += uSunColor * pow(sunDot, 8.0) * 0.28;
+            sky = mix(sky, cloudBase, cloudMask * (0.45 + uCloudCover * 0.4));
+          }
 
           if (uNightFactor > 0.06 && dir.y > 0.05) {
             vec3 cell = floor(dir * 165.0);
             float star = step(0.9962, hash(cell));
-            sky += vec3(0.86, 0.94, 1.0) * star * uNightFactor * smoothstep(0.05, 0.28, dir.y);
+            float starVis = (1.0 - uCloudCover * 0.75);
+            sky += vec3(0.86, 0.94, 1.0) * star * uNightFactor * starVis * smoothstep(0.05, 0.28, dir.y);
           }
 
           gl_FragColor = vec4(sky, 1.0);
@@ -299,6 +350,7 @@ export class WorldEngine {
     });
 
     this.ironManRig = createHeroIronMan(this.isSoftwareGl);
+    this.ironManRig.root.visible = this.vehicleMode === 'ironman';
     this.scene.add(this.ironManRig.root);
 
     this.world = buildForestWorld(
@@ -312,6 +364,7 @@ export class WorldEngine {
     this.syncPhysicsFromWorld();
 
     this.rapierCar = new RapierPortfolioCar(this.isSoftwareGl);
+    this.rapierCar.root.visible = this.vehicleMode === 'car';
     this.scene.add(this.rapierCar.root);
     this.rapierCar
       .init(
@@ -412,7 +465,19 @@ export class WorldEngine {
     if (this.vehicleMode === mode) return;
     this.vehicleMode = mode;
     this.clearKeyboardInputs();
+    this.ironManRig.root.visible = mode === 'ironman';
+    this.rapierCar.root.visible = mode === 'car';
     if (mode === 'ironman') {
+      const c = this.physics.car;
+      const im = this.physics.ironMan;
+      im.x = c.x;
+      im.z = c.z;
+      im.y = c.y + 0.15;
+      im.heading = c.heading;
+      im.vx = 0;
+      im.vy = 0;
+      im.vz = 0;
+      im.isLanded = true;
       this.ironManRig.ensureLoaded();
       this.ironManRig.triggerFlyEmote();
     }
@@ -433,6 +498,14 @@ export class WorldEngine {
   public setEnvironmentPreset(preset: EnvironmentPreset): void {
     this.autoCycleTime = false;
     this.environmentPreset = preset;
+    if (preset === 'rainy') {
+      this.thunderTimer = 1.6;
+      this.thunderFlash = 0;
+      this.thunderSoundDelay = -1;
+    } else {
+      this.thunderFlash = 0;
+      this.thunderSoundDelay = -1;
+    }
     this.world.setEnvironmentTheme(preset);
     this.setTimeOfDay(ENV_PRESET_HOURS[preset]);
   }
@@ -764,6 +837,17 @@ export class WorldEngine {
     this.skyMat.uniforms.uSunDir.value.copy(_sunDir);
     this.skyMat.uniforms.uSunColor.value.copy(this.sunLight.color);
     this.skyMat.uniforms.uNightFactor.value = isRain || isSnow ? nightFactor * 0.35 : nightFactor;
+    this.skyMat.uniforms.uCloudCover.value = isRain
+      ? 0.85
+      : isSnow
+        ? 0.72
+        : isSakura
+          ? 0.34
+          : this.environmentPreset === 'evening'
+            ? 0.42
+            : this.environmentPreset === 'night'
+              ? 0.18
+              : 0.3;
 
     this.fog.color.copy(horizonColor);
     this.fog.density =
@@ -792,6 +876,19 @@ export class WorldEngine {
     const headlightsOn = this.computeHeadlightsActive();
     const effectiveNight = Math.max(nightFactor, isRain ? 0.5 : isSnow ? 0.35 : 0);
     this.rapierCar.setLightsState(effectiveNight, headlightsOn);
+
+    // Rainy-season lightning flash illumination across sky, fog & terrain
+    if (this.thunderFlash > 0.01) {
+      const bolt = this.thunderFlash * (0.65 + 0.35 * Math.sin(this.elapsed * 52.0));
+      const flashAmt = Math.min(1, Math.max(0, bolt));
+      _colorB.setHex(0xdbeafe);
+      this.sunLight.color.lerp(_colorB, flashAmt * 0.85);
+      this.sunLight.intensity += flashAmt * 3.4;
+      this.hemiLight.intensity += flashAmt * 1.1;
+      this.skyMat.uniforms.uHorizonColor.value.lerp(_colorB, flashAmt * 0.65);
+      this.skyMat.uniforms.uTopColor.value.lerp(_colorB, flashAmt * 0.55);
+      this.fog.color.lerp(_colorB, flashAmt * 0.6);
+    }
   }
 
   private spawnParticle(
@@ -1153,6 +1250,28 @@ export class WorldEngine {
     if (this.autoCycleTime && !this.paused) {
       this.timeOfDay = (this.timeOfDay + rawDt * 0.45) % 24;
     }
+
+    // Rainy-season realistic lightning & delayed thunderclap
+    if (this.environmentPreset === 'rainy' && !this.paused) {
+      this.thunderTimer -= rawDt;
+      if (this.thunderTimer <= 0) {
+        this.thunderFlash = 1.0;
+        this.thunderSoundDelay = 0.14 + Math.random() * 0.28;
+        this.pendingThunderIntensity = 0.8 + Math.random() * 0.45;
+        this.thunderTimer = 5.5 + Math.random() * 6.5;
+      }
+      if (this.thunderSoundDelay >= 0) {
+        this.thunderSoundDelay -= rawDt;
+        if (this.thunderSoundDelay <= 0) {
+          this.thunderSoundDelay = -1;
+          this.audio.playThunder(this.pendingThunderIntensity);
+        }
+      }
+    }
+    if (this.thunderFlash > 0) {
+      this.thunderFlash = Math.max(0, this.thunderFlash - rawDt * 3.0);
+    }
+
     this.updateDayNightLighting();
 
     // Sync Iron Man Visual Rig
@@ -1200,6 +1319,7 @@ export class WorldEngine {
       activeHeading,
       vehicleNoiseRadius,
       this.hornPulseTimer > 0,
+      this.thunderFlash,
     );
 
     // Update dynamic fading skid marks & real-time terrain-deforming wheel ruts
@@ -1236,6 +1356,7 @@ export class WorldEngine {
     this.sunLight.target.position.set(activeX, 0, activeZ);
     this.sunLight.target.updateMatrixWorld();
     this.skyMesh.position.set(activeX, 0, activeZ);
+    this.skyMat.uniforms.uTime.value = this.elapsed;
 
     // Update Procedural Audio & Particles
     this.audio.update(

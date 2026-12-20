@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, Map as MapIcon, Navigation, X } from 'lucide-react';
-import { ControlDock } from './components/ControlDock';
 import { LoadingScreen } from './components/LoadingScreen';
 import { MobileTouchPad } from './components/MobileTouchPad';
 import { PortfolioDrawer } from './components/PortfolioDrawer';
+import { WorldHud } from './components/WorldHud';
 import { WorldMapModal } from './components/WorldMapModal';
-import { PORTFOLIO_OWNER, WORLD_ZONES } from './data/portfolioData';
+import { PORTFOLIO_OWNER } from './data/portfolioData';
 import { AssetLoadingProgress, subscribeAssetProgress } from './engine/assetQueue';
 import { WorldEngine } from './engine/WorldEngine';
 import {
@@ -52,7 +51,6 @@ export default function App() {
   const [vehicleMode, setVehicleMode] = useState<VehicleMode>('car');
   const [openDrawer, setOpenDrawer] = useState<PortfolioZoneId | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
-  const [dockExpanded, setDockExpanded] = useState(false);
   const [cameraMode, setCameraMode] = useState<CameraMode>('isometric');
   const [autoCycle, setAutoCycle] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(false);
@@ -111,7 +109,7 @@ export default function App() {
     engineRef.current?.setPaused(overlayActive);
   }, [overlayActive]);
 
-  // Global keyboard shortcuts: M for Forest Map, H for Zen HUD toggle, Escape to close modals
+  // Global keyboard shortcuts: M for Forest Map, Escape to close modals
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -122,8 +120,6 @@ export default function App() {
       } else if (e.code === 'KeyM' && !e.repeat) {
         setOpenDrawer(null);
         setMapOpen((prev) => !prev);
-      } else if (e.code === 'KeyH' && !e.repeat && !overlayActiveRef.current) {
-        setDockExpanded((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -184,10 +180,6 @@ export default function App() {
     engineRef.current?.setMobileInput(input);
   }, []);
 
-  const activeRouteMeta = telemetry.activeRouteZone
-    ? WORLD_ZONES.find((z) => z.id === telemetry.activeRouteZone) ?? null
-    : null;
-
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#181615]">
       {/* Isolated WebGL Forest Canvas */}
@@ -215,68 +207,17 @@ export default function App() {
         <LoadingScreen progress={assetProgress} visible={!allAssetsLoaded} />
       )}
 
-      {/* Minimal Top Bar — Zero Center Viewport Occlusion */}
-      <header className="fixed top-4 inset-x-4 sm:inset-x-6 z-20 flex items-center justify-end gap-4 pointer-events-none">
-        {/* Optional Active Route Guide */}
-        {activeRouteMeta && (
-          <div className="pointer-events-auto mr-auto flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#181615]/92 border border-white/12 text-xs font-medium text-[#fbbf24] whitespace-nowrap">
-            <Navigation className="w-3.5 h-3.5" />
-            <span>
-              {activeRouteMeta.shortLabel} ({telemetry.routeDistanceM}m)
-            </span>
-            <button
-              type="button"
-              onClick={() => handleSelectRoute(null)}
-              title="Clear navigation path"
-              aria-label="Clear navigation path"
-              className="p-0.5 rounded hover:bg-white/12 text-[#d6cec4] hover:text-white cursor-pointer"
-            >
-              <X className="w-3 h-3" />
-            </button>
-          </div>
-        )}
-
-        {/* Top-Right: Valley Map & Portfolio Index Buttons */}
-        <div className="pointer-events-auto flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              setOpenDrawer(null);
-              setMapOpen(true);
-            }}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#181615]/92 hover:bg-[#24201e] border border-white/14 text-xs sm:text-sm font-semibold text-[#fffaf2] transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <MapIcon className="w-4 h-4 text-[#f59e0b]" />
-            <span>Map</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setMapOpen(false);
-              setOpenDrawer(telemetry.activeZone ?? 'about');
-            }}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#d97706] hover:bg-[#b45309] text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <BookOpen className="w-4 h-4" />
-            <span>Portfolio</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Responsive Mobile Touch Pedals (4x4 Car & Helicopter Flight) */}
+      {/* Responsive Mobile Touch Pedals (4x4 Car & Iron Man Flight) */}
       <MobileTouchPad
         visible={touchVisible && !overlayActive}
         vehicleMode={vehicleMode}
         onChange={handleMobileInput}
       />
 
-      {/* Unified Collapsible Left-Side Control Dock */}
+      {/* Top-Right HUD & Main Screen WASD Controls Hint */}
       {!overlayActive && (
-        <ControlDock
+        <WorldHud
           telemetry={telemetry}
-          dockExpanded={dockExpanded}
-          onToggleDock={() => setDockExpanded((prev) => !prev)}
           vehicleMode={vehicleMode}
           onVehicleModeChange={handleVehicleModeChange}
           cameraMode={cameraMode}
@@ -287,7 +228,14 @@ export default function App() {
           onTimeScrub={handleTimeScrub}
           onSelectRoute={handleSelectRoute}
           onOpenZone={(zone) => setOpenDrawer(zone)}
-          onOpenMap={() => setMapOpen(true)}
+          onOpenMap={() => {
+            setOpenDrawer(null);
+            setMapOpen(true);
+          }}
+          onOpenPortfolio={() => {
+            setMapOpen(false);
+            setOpenDrawer(telemetry.activeZone ?? 'about');
+          }}
           onCycleHeadlights={handleCycleHeadlights}
           onResetWorld={handleResetWorld}
           onHonk={handleHonk}
