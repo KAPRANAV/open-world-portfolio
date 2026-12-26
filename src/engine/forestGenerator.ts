@@ -3,7 +3,6 @@ import { WORLD_ZONES } from '../data/portfolioData';
 import { EnvironmentPreset } from '../types/portfolio';
 import { DynamicProp, StaticBoxCollider, StaticCylinderCollider } from './physics';
 import {
-  bridgeDeckProfile,
   distanceToTrail,
   CIRCULAR_ROADS,
   FOREST_BRIDGES,
@@ -66,7 +65,6 @@ export interface ForestWorldBundle {
   cylinderColliders: StaticCylinderCollider[];
   props: DynamicProp[];
   beacons: ZoneBeaconVisual[];
-  cabinWindowMat: THREE.MeshStandardMaterial;
   porchLanternMat: THREE.MeshStandardMaterial;
   flexFrontMats: THREE.MeshStandardMaterial[];
   waterUniforms: { uTime: { value: number }; uNightFactor: { value: number } };
@@ -138,16 +136,6 @@ export function buildForestWorld(
     }),
   );
 
-  const shingleMat = track(
-    new THREE.MeshStandardMaterial({
-      map: textures.shingleMap,
-      bumpMap: textures.shingleBump,
-      bumpScale: 0.14,
-      roughness: 0.86,
-      metalness: 0.04,
-    }),
-  );
-
   const stoneMat = track(
     new THREE.MeshStandardMaterial({
       map: textures.stoneMap,
@@ -155,27 +143,6 @@ export function buildForestWorld(
       bumpScale: 0.15,
       roughness: 0.9,
       metalness: 0.03,
-    }),
-  );
-
-  const bridgePlankMat = track(
-    new THREE.MeshStandardMaterial({
-      map: textures.bridgePlankMap,
-      bumpMap: textures.bridgePlankBump,
-      bumpScale: 0.12,
-      roughness: 0.82,
-      metalness: 0.02,
-    }),
-  );
-
-  const cabinWindowMat = track(
-    new THREE.MeshStandardMaterial({
-      map: textures.cabinWindowMap,
-      emissiveMap: textures.cabinWindowEmissive,
-      emissive: new THREE.Color(0xffca6b),
-      emissiveIntensity: 0.18,
-      roughness: 0.22,
-      metalness: 0.12,
     }),
   );
 
@@ -207,7 +174,6 @@ export function buildForestWorld(
   const cMoss = new THREE.Color(0x3a5c32);
   const cSunMeadow = new THREE.Color(0x698846);
   const cTrail = new THREE.Color(0x8c7051);
-  const cFarmLoam = new THREE.Color(0x523924);
   const cSandBank = new THREE.Color(0x9a886b);
   const cRiverbed = new THREE.Color(0x3c4b47);
   const cRockRim = new THREE.Color(0x6b675e);
@@ -565,56 +531,48 @@ export function buildForestWorld(
     roadMesh.receiveShadow = true;
     coreGroup.add(roadMesh);
 
-    // Continuous dashed center line along the circular road
+    // Continuous dashed center line along the circular road (single instanced draw call)
     const dashGeo = track(new THREE.BoxGeometry(0.18, 0.04, 1.5));
+    const dashCount = Math.ceil(segs / 2);
+    const dashInst = track(new THREE.InstancedMesh(dashGeo, roadLineMat, dashCount));
+    const dashDummy = new THREE.Object3D();
+    let dIdx = 0;
     for (let i = 0; i < segs; i += 2) {
       const a = ((i + 0.5) / segs) * Math.PI * 2;
       const mx = road.cx + Math.cos(a) * road.radius;
       const mz = road.cz + Math.sin(a) * road.radius;
       const my = terrainHeightAt(mx, mz) + 0.055;
-      const dash = new THREE.Mesh(dashGeo, roadLineMat);
-      dash.position.set(mx, my, mz);
-      dash.rotation.y = -a;
-      coreGroup.add(dash);
+      dashDummy.position.set(mx, my, mz);
+      dashDummy.rotation.set(0, -a, 0);
+      dashDummy.scale.set(1, 1, 1);
+      dashDummy.updateMatrix();
+      dashInst.setMatrixAt(dIdx++, dashDummy.matrix);
     }
+    dashInst.instanceMatrix.needsUpdate = true;
+    dashInst.computeBoundingSphere();
+    coreGroup.add(dashInst);
   }
 
   // =========================================================================
   // 4. FIVE OUTDOOR PORTFOLIO FLEX BILLBOARDS (ABOUT, PROJECTS, SKILLS, EXP, CONTACT)
   // =========================================================================
   const ringGeo = track(new THREE.RingGeometry(2.65, 3.15, 36)).rotateX(-Math.PI / 2);
-  const helipadMat = track(
-    new THREE.MeshStandardMaterial({
-      map: textures.helipadMap,
-      roughness: 0.86,
-      metalness: 0.04,
-    }),
-  );
 
-  const flexLayouts: { rotY: number; helipad: boolean }[] = [
-    { rotY: 0.28, helipad: false }, // About Flex
-    { rotY: -2.4, helipad: false }, // Projects Flex
-    { rotY: 0.85, helipad: false }, // Skills Flex
-    { rotY: 2.35, helipad: false }, // Experience Flex
-    { rotY: -2.15, helipad: false }, // Contact Me Flex
-  ];
+  const flexRotations = [0.28, -2.4, 0.85, 2.35, -2.15];
 
   WORLD_ZONES.forEach((zone, idx) => {
-    const layout = flexLayouts[idx];
     const display = buildPortfolioFlexDisplay({
       zoneId: zone.id,
       x: zone.x,
       z: zone.z,
-      rotY: layout.rotY,
+      rotY: flexRotations[idx],
       title: zone.shortLabel.toUpperCase(),
       subtitle: zone.subtitle,
       accentHex: zone.accentHex,
       accentNum: zone.accentNum,
-      includeHelipad: layout.helipad,
       stoneMat,
       darkTimberMat,
       lanternMat: porchLanternMat,
-      helipadMat,
       ringGeo,
       maxAnisotropy,
       isSoftwareGl,
@@ -847,7 +805,10 @@ export function buildForestWorld(
     if (distanceToTrail(x, z) < 5.2) return false;
     for (const zDef of WORLD_ZONES) {
       if (Math.hypot(x - zDef.x, z - zDef.z) < 16.5) return false;
+      if (Math.hypot(x - zDef.spawnX, z - zDef.spawnZ) < 12.0) return false;
     }
+    // Keep opening chase/isometric camera sightline behind the About spawn completely clear
+    if (Math.hypot(x + 9.4, z - 31.3) < 14.0) return false;
     if (isInBridgeCorridor(x, z)) return false;
     return true;
   };
@@ -975,7 +936,7 @@ export function buildForestWorld(
   // =========================================================================
   // 7. ATMOSPHERIC WEATHER PRECIPITATION (SNOWFALL, RAINY, SAKURA PETALS)
   // =========================================================================
-  const weatherCount = 620;
+  const weatherCount = isMobile ? 280 : 420;
   const weatherDrops: WeatherDrop[] = [];
   for (let i = 0; i < weatherCount; i++) {
     weatherDrops.push({
@@ -1055,9 +1016,6 @@ export function buildForestWorld(
 
     terrainMat.color.setHex(isSnow ? 0xedf4fc : isRain ? 0xc2ccd1 : isSakura ? 0xf8f3f0 : 0xffffff);
     terrainMat.roughness = isRain ? 0.36 : isSnow ? 0.88 : 0.94;
-    shingleMat.color.setHex(isSnow ? 0xe5effa : isRain ? 0xaab4bc : 0xffffff);
-    shingleMat.roughness = isRain ? 0.38 : 0.86;
-    bridgePlankMat.roughness = isRain ? 0.34 : 0.82;
 
     // Transform Broadleaf crowns (Sakura Cherry Blossoms, Snow Frost, Wet Emerald, Natural GLB)
     for (const entry of oakCrownMeshes) {
@@ -1330,9 +1288,12 @@ export function buildForestWorld(
     }
 
     // 4. Update luminous glowing fireflies (skip matrix uploads during daytime)
-    fireflyGlowLightA.intensity = isSoftwareGl ? 0 : nightFactor * 9.5;
-    fireflyGlowLightB.intensity = isSoftwareGl ? 0 : nightFactor * 8.0;
-    if (nightFactor <= 0.02) {
+    const showFireflies = nightFactor > 0.02;
+    fireflyGlowLightA.visible = showFireflies && !isSoftwareGl;
+    fireflyGlowLightB.visible = showFireflies && !isSoftwareGl;
+    fireflyGlowLightA.intensity = fireflyGlowLightA.visible ? nightFactor * 9.5 : 0;
+    fireflyGlowLightB.intensity = fireflyGlowLightB.visible ? nightFactor * 8.0 : 0;
+    if (!showFireflies) {
       fireflyInst.visible = false;
     } else {
       fireflyInst.visible = true;
@@ -1377,7 +1338,6 @@ export function buildForestWorld(
     cylinderColliders,
     props,
     beacons,
-    cabinWindowMat,
     porchLanternMat,
     flexFrontMats,
     waterUniforms,

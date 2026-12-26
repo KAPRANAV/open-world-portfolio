@@ -51,7 +51,7 @@ export default function App() {
   const [vehicleMode, setVehicleMode] = useState<VehicleMode>('car');
   const [openDrawer, setOpenDrawer] = useState<PortfolioZoneId | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
-  const [cameraMode, setCameraMode] = useState<CameraMode>('isometric');
+  const [cameraMode, setCameraMode] = useState<CameraMode>('chase');
   const [autoCycle, setAutoCycle] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(false);
   const [touchVisible, setTouchVisible] = useState(() =>
@@ -60,18 +60,16 @@ export default function App() {
   const [webglError, setWebglError] = useState<string | null>(null);
   const [worldReady, setWorldReady] = useState(false);
   const [assetProgress, setAssetProgress] = useState<AssetLoadingProgress>({
-    total: 14,
+    total: 0,
     loaded: 0,
     percent: 0,
-    currentLabel: 'Initializing 3D world...',
+    currentLabel: 'Preparing 3D world...',
     allDone: false,
   });
   const [loadingScreenMounted, setLoadingScreenMounted] = useState(true);
 
   const allAssetsLoaded = worldReady && assetProgress.allDone;
   const overlayActive = openDrawer !== null || mapOpen || !allAssetsLoaded;
-  const overlayActiveRef = useRef(overlayActive);
-  overlayActiveRef.current = overlayActive;
 
   useEffect(() => {
     return subscribeAssetProgress(setAssetProgress);
@@ -79,7 +77,7 @@ export default function App() {
 
   useEffect(() => {
     if (!allAssetsLoaded) return;
-    const timer = window.setTimeout(() => setLoadingScreenMounted(false), 550);
+    const timer = window.setTimeout(() => setLoadingScreenMounted(false), 480);
     return () => window.clearTimeout(timer);
   }, [allAssetsLoaded]);
 

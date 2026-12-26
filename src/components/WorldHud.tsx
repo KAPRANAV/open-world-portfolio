@@ -76,7 +76,7 @@ function formatClock(hours: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-export const WorldHud: React.FC<WorldHudProps> = ({
+export const WorldHud: React.FC<WorldHudProps> = React.memo(({
   telemetry,
   vehicleMode,
   onVehicleModeChange,
@@ -485,42 +485,43 @@ export const WorldHud: React.FC<WorldHudProps> = ({
         </div>
       </header>
 
-      {/* Main Screen WASD Controls Hint (Visible immediately on entry) */}
-      {!touchControlsVisible && (
-        <div className="fixed bottom-4 left-4 z-20 pointer-events-none hidden sm:flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-[#181615]/88 border border-white/12 backdrop-blur-md shadow-lg">
-          <div className="flex items-center gap-1 font-mono text-[11px] font-bold text-[#fffaf2]">
-            {['W', 'A', 'S', 'D'].map((key) => (
-              <kbd
-                key={key}
-                className="w-6 h-6 rounded-md bg-white/10 border border-white/20 flex items-center justify-center shadow-inner text-[#fbbf24]"
-              >
-                {key}
-              </kbd>
-            ))}
+      {/* Bottom HUD: Non-overlapping Controls Hint & Contextual Zone Prompt */}
+      <div className="fixed bottom-4 inset-x-4 z-20 pointer-events-none flex flex-col-reverse items-center gap-2 lg:flex-row lg:items-end lg:justify-between">
+        {!touchControlsVisible ? (
+          <div className="hidden sm:flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-[#181615]/88 border border-white/12 backdrop-blur-md shadow-lg">
+            <div className="flex items-center gap-1 font-mono text-[11px] font-bold text-[#fffaf2]">
+              {['W', 'A', 'S', 'D'].map((key) => (
+                <kbd
+                  key={key}
+                  className="w-6 h-6 rounded-md bg-white/10 border border-white/20 flex items-center justify-center shadow-inner text-[#fbbf24]"
+                >
+                  {key}
+                </kbd>
+              ))}
+            </div>
+            <div className="text-xs text-[#d6cec4] leading-tight whitespace-nowrap">
+              {vehicleMode === 'car' ? (
+                <span>
+                  <strong className="text-[#fffaf2]">Drive Car</strong> ·{' '}
+                  <span className="text-[#a89f94]">Space Drift · L Lights · V Iron Man</span>
+                </span>
+              ) : (
+                <span>
+                  <strong className="text-[#fffaf2]">Fly Iron Man</strong> ·{' '}
+                  <span className="text-[#a89f94]">Space Up · Shift Down · V Car</span>
+                </span>
+              )}
+            </div>
           </div>
-          <div className="text-xs text-[#d6cec4] leading-tight">
-            {vehicleMode === 'car' ? (
-              <span>
-                <strong className="text-[#fffaf2]">Drive Car</strong> ·{' '}
-                <span className="text-[#a89f94]">Space Drift · L Lights · V Iron Man</span>
-              </span>
-            ) : (
-              <span>
-                <strong className="text-[#fffaf2]">Fly Iron Man</strong> ·{' '}
-                <span className="text-[#a89f94]">Space Up · Shift Down · V Car</span>
-              </span>
-            )}
-          </div>
-        </div>
-      )}
+        ) : (
+          <div className="hidden lg:block" aria-hidden="true" />
+        )}
 
-      {/* Contextual Cabin Arrival Prompt */}
-      {activeZoneDef && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 pointer-events-auto">
+        {activeZoneDef && (
           <button
             type="button"
             onClick={() => onOpenZone(activeZoneDef.id)}
-            className="flex items-center gap-3 px-4 py-2.5 rounded-lg bg-[#181615]/95 border border-[#d97706] text-[#fffaf2] text-sm font-semibold shadow-lg hover:bg-[#24201e] transition-colors cursor-pointer whitespace-nowrap"
+            className="pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-lg bg-[#181615]/95 border border-[#d97706] text-[#fffaf2] text-sm font-semibold shadow-lg hover:bg-[#24201e] transition-colors cursor-pointer whitespace-nowrap"
           >
             <span>Open {activeZoneDef.name}</span>
             {!touchControlsVisible && (
@@ -529,8 +530,10 @@ export const WorldHud: React.FC<WorldHudProps> = ({
               </span>
             )}
           </button>
-        </div>
-      )}
+        )}
+      </div>
     </>
   );
-};
+});
+
+WorldHud.displayName = 'WorldHud';

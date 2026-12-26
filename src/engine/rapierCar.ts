@@ -35,6 +35,10 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
+const _worldUp = new THREE.Vector3(0, 1, 0);
+const _worldDown = new THREE.Vector3(0, -1, 0);
+const _flipTorque = new THREE.Vector3();
+
 function remapClamp(
   value: number,
   inMin: number,
@@ -590,10 +594,9 @@ export class RapierPortfolioCar {
    * Exact flip recovery from PhysicsVehicle.js (lines 404-438).
    */
   private flipJump(): void {
-    const up = new THREE.Vector3(0, 1, 0);
-    const sidewardDot = up.dot(this.sideward);
-    const forwardDot = up.dot(this.forward);
-    const upwardDot = up.dot(this.upward);
+    const sidewardDot = _worldUp.dot(this.sideward);
+    const forwardDot = _worldUp.dot(this.forward);
+    const upwardDot = _worldUp.dot(this.upward);
 
     const sidewardAbs = Math.abs(sidewardDot);
     const forwardAbs = Math.abs(forwardDot);
@@ -604,19 +607,18 @@ export class RapierPortfolioCar {
       true,
     );
 
-    const torque = new THREE.Vector3();
     if (upwardAbs > sidewardAbs && upwardAbs > forwardAbs) {
-      torque.set(0.8 * this.chassisMass, 0, 0);
+      _flipTorque.set(0.8 * this.chassisMass, 0, 0);
     } else {
-      torque.set(
+      _flipTorque.set(
         sidewardDot * 0.4 * this.chassisMass,
         0,
         -forwardDot * 0.8 * this.chassisMass,
       );
     }
-    torque.applyQuaternion(this.quaternion);
+    _flipTorque.applyQuaternion(this.quaternion);
     this.chassisBody.applyTorqueImpulse(
-      { x: torque.x, y: torque.y, z: torque.z },
+      { x: _flipTorque.x, y: _flipTorque.y, z: _flipTorque.z },
       true,
     );
   }
@@ -756,8 +758,7 @@ export class RapierPortfolioCar {
 
     // Upside-down recovery (exact 3s delay from Player.js, or immediate on Spacebar)
     if (this.flipCooldown > 0) this.flipCooldown -= dt;
-    const upsideDownRatio =
-      this.upward.dot(new THREE.Vector3(0, -1, 0)) * 0.5 + 0.5;
+    const upsideDownRatio = this.upward.dot(_worldDown) * 0.5 + 0.5;
     if (upsideDownRatio > 0.3) {
       this.upsideDownTimer += dt;
       if (

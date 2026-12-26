@@ -314,15 +314,17 @@ export const PortfolioDrawer: React.FC<PortfolioDrawerProps> = ({
                           </span>
                         ))}
                       </div>
-                      <a
-                        href={project.liveUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#d97706]/15 hover:bg-[#d97706]/25 border border-[#d97706]/30 text-xs font-semibold text-[#fbbf24] transition-colors whitespace-nowrap"
-                      >
-                        <span>View Project</span>
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                      </a>
+                      {/^https?:\/\//.test(project.liveUrl || project.repoUrl) && (
+                        <a
+                          href={project.liveUrl || project.repoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#d97706]/15 hover:bg-[#d97706]/25 border border-[#d97706]/30 text-xs font-semibold text-[#fbbf24] transition-colors whitespace-nowrap"
+                        >
+                          <span>View Project</span>
+                          <ArrowUpRight className="w-3.5 h-3.5" />
+                        </a>
+                      )}
                     </div>
                   </article>
                 ))}

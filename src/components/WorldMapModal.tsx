@@ -195,6 +195,18 @@ function paintRealisticForestMap(canvas: HTMLCanvasElement): void {
   ctx.fillRect(0, 0, W, H);
 }
 
+let cachedReliefCanvas: HTMLCanvasElement | null = null;
+
+function getCachedForestMap(): HTMLCanvasElement {
+  if (cachedReliefCanvas) return cachedReliefCanvas;
+  const offscreen = document.createElement('canvas');
+  offscreen.width = MAP_SIZE;
+  offscreen.height = MAP_SIZE;
+  paintRealisticForestMap(offscreen);
+  cachedReliefCanvas = offscreen;
+  return offscreen;
+}
+
 export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   open,
   onClose,
@@ -203,19 +215,12 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   onOpenZoneDetails,
 }) => {
   const reliefCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const mapPaintedRef = useRef(false);
 
   useEffect(() => {
-    if (!open || !reliefCanvasRef.current || mapPaintedRef.current) return;
-    paintRealisticForestMap(reliefCanvasRef.current);
-    mapPaintedRef.current = true;
-  }, [open]);
-
-  // Reset paint flag if modal unmounts canvas
-  useEffect(() => {
-    if (!open) {
-      mapPaintedRef.current = false;
-    }
+    if (!open || !reliefCanvasRef.current) return;
+    const ctx = reliefCanvasRef.current.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(getCachedForestMap(), 0, 0);
   }, [open]);
 
   const activeRouteSvgPath = useMemo(() => {

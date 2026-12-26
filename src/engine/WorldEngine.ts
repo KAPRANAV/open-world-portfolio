@@ -50,6 +50,9 @@ const _frustum = new THREE.Frustum();
 const _dummy = new THREE.Object3D();
 const _colorA = new THREE.Color();
 const _colorB = new THREE.Color();
+const _colorC = new THREE.Color();
+const _topColor = new THREE.Color();
+const _horColor = new THREE.Color();
 const _sunDir = new THREE.Vector3();
 
 const ENV_PRESET_HOURS: Record<EnvironmentPreset, number> = {
@@ -209,8 +212,9 @@ export class WorldEngine {
     const aspect =
       (container.clientWidth || window.innerWidth) /
       Math.max(1, container.clientHeight || window.innerHeight);
-    this.camera = new THREE.PerspectiveCamera(50, aspect, 0.35, 480);
-    this.camera.position.set(-14, 7.5, 32);
+    this.camera = new THREE.PerspectiveCamera(52, aspect, 0.35, 480);
+    this.camera.position.set(-9.4, 5.6, 31.3);
+    this.camCurrentLook.set(-13.6, 2.3, 14.7);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envTexture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -813,27 +817,22 @@ export class WorldEngine {
       this.sunLight.intensity = 0.52;
     }
 
-    const topDay = _colorA.setHex(isSakura ? 0x6ba6df : 0x3a82cc);
-    const topGolden = _colorB.setHex(0x2f436e);
-    const topColor = topDay
-      .clone()
-      .lerp(topGolden, goldenAmount * 0.72)
-      .lerp(new THREE.Color(0x091121), nightFactor * 0.95);
-    if (isSnow) topColor.lerp(new THREE.Color(0x9fb5cc), 0.65);
-    if (isRain) topColor.lerp(new THREE.Color(0x3a4959), 0.78);
+    _topColor
+      .setHex(isSakura ? 0x6ba6df : 0x3a82cc)
+      .lerp(_colorB.setHex(0x2f436e), goldenAmount * 0.72)
+      .lerp(_colorC.setHex(0x091121), nightFactor * 0.95);
+    if (isSnow) _topColor.lerp(_colorC.setHex(0x9fb5cc), 0.65);
+    if (isRain) _topColor.lerp(_colorC.setHex(0x3a4959), 0.78);
 
-    const horDay = new THREE.Color(isSakura ? 0xf6dfe8 : 0xdad4c4);
-    const horGolden = new THREE.Color(0xe8925c);
-    const horNight = new THREE.Color(0x132033);
-    const horizonColor = horDay
-      .clone()
-      .lerp(horGolden, goldenAmount * 0.88)
-      .lerp(horNight, nightFactor * 0.93);
-    if (isSnow) horizonColor.lerp(new THREE.Color(0xdbe7f2), 0.74);
-    if (isRain) horizonColor.lerp(new THREE.Color(0x637382), 0.82);
+    _horColor
+      .setHex(isSakura ? 0xf6dfe8 : 0xdad4c4)
+      .lerp(_colorB.setHex(0xe8925c), goldenAmount * 0.88)
+      .lerp(_colorC.setHex(0x132033), nightFactor * 0.93);
+    if (isSnow) _horColor.lerp(_colorC.setHex(0xdbe7f2), 0.74);
+    if (isRain) _horColor.lerp(_colorC.setHex(0x637382), 0.82);
 
-    this.skyMat.uniforms.uTopColor.value.copy(topColor);
-    this.skyMat.uniforms.uHorizonColor.value.copy(horizonColor);
+    this.skyMat.uniforms.uTopColor.value.copy(_topColor);
+    this.skyMat.uniforms.uHorizonColor.value.copy(_horColor);
     this.skyMat.uniforms.uSunDir.value.copy(_sunDir);
     this.skyMat.uniforms.uSunColor.value.copy(this.sunLight.color);
     this.skyMat.uniforms.uNightFactor.value = isRain || isSnow ? nightFactor * 0.35 : nightFactor;
@@ -849,7 +848,7 @@ export class WorldEngine {
               ? 0.18
               : 0.3;
 
-    this.fog.color.copy(horizonColor);
+    this.fog.color.copy(_horColor);
     this.fog.density =
       0.0045 +
       nightFactor * 0.0022 +
@@ -857,16 +856,15 @@ export class WorldEngine {
       (isRain ? 0.0052 : 0) +
       (isSakura ? 0.001 : 0);
 
-    this.hemiLight.color.copy(topColor).lerp(new THREE.Color(0xffffff), 0.32 * dayAmount);
+    this.hemiLight.color.copy(_topColor).lerp(_colorC.setHex(0xffffff), 0.32 * dayAmount);
     this.hemiLight.groundColor
       .setHex(isSnow ? 0xb8c8d8 : isRain ? 0x344638 : 0x4f6840)
-      .lerp(new THREE.Color(0x141d29), nightFactor * 0.85);
+      .lerp(_colorC.setHex(0x141d29), nightFactor * 0.85);
     this.hemiLight.intensity = 0.38 + dayAmount * 0.54;
     this.scene.environmentIntensity = (0.24 + dayAmount * 0.46) * (isRain ? 0.8 : 1.0);
 
-    // Warm glowing barn windows, gooseneck floodlamps & Flex Billboard back-lit illumination at dusk/night
+    // Warm gooseneck floodlamps & Flex Billboard back-lit illumination at dusk/night
     const cozyGlow = Math.max(nightFactor, isRain ? 0.55 : isSnow ? 0.48 : 0);
-    this.world.cabinWindowMat.emissiveIntensity = 0.14 + Math.pow(cozyGlow, 1.15) * 2.05;
     this.world.porchLanternMat.emissiveIntensity = 0.45 + cozyGlow * 3.4;
     const flexGlow = 0.18 + Math.pow(cozyGlow, 0.9) * 0.68;
     for (let i = 0; i < this.world.flexFrontMats.length; i++) {
@@ -1012,6 +1010,7 @@ export class WorldEngine {
       this.camPitchOffset = THREE.MathUtils.damp(this.camPitchOffset, 0, 1.8, dt);
     }
 
+    const prevFov = this.camera.fov;
     if (this.cameraMode === 'chase') {
       const dist = isIronMan
         ? 5.2 + Math.min(spd * 0.06, 1.8)
@@ -1073,7 +1072,9 @@ export class WorldEngine {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 64, 6, dt);
     }
 
-    this.camera.updateProjectionMatrix();
+    if (Math.abs(this.camera.fov - prevFov) > 0.01) {
+      this.camera.updateProjectionMatrix();
+    }
     const posLambda =
       this.cameraMode === 'cockpit'
         ? 24
@@ -1440,6 +1441,7 @@ export class WorldEngine {
     this.particleMesh.geometry.dispose();
     (this.particleMesh.material as THREE.Material).dispose();
     this.envTexture?.dispose();
+    this.renderer.domElement.remove();
     this.renderer.dispose();
   }
 }

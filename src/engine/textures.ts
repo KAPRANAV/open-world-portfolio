@@ -10,32 +10,15 @@ import { PortfolioZoneId } from '../types/portfolio';
 export interface ForestTextureLibrary {
   terrainDetailMap: THREE.CanvasTexture;
   terrainBumpMap: THREE.CanvasTexture;
-  logWallMap: THREE.CanvasTexture;
-  logWallBump: THREE.CanvasTexture;
-  shingleMap: THREE.CanvasTexture;
-  shingleBump: THREE.CanvasTexture;
   stoneMap: THREE.CanvasTexture;
   stoneBump: THREE.CanvasTexture;
-  bridgePlankMap: THREE.CanvasTexture;
-  bridgePlankBump: THREE.CanvasTexture;
-  barkMap: THREE.CanvasTexture;
-  cabinWindowMap: THREE.CanvasTexture;
-  cabinWindowEmissive: THREE.CanvasTexture;
-  tireTreadMap: THREE.CanvasTexture;
-  tireTreadBump: THREE.CanvasTexture;
-  helipadMap: THREE.CanvasTexture;
   crateMap: THREE.CanvasTexture;
   contactShadowMap: THREE.CanvasTexture;
-  fireflyGlowMap: THREE.CanvasTexture;
   tigerFurMap: THREE.CanvasTexture;
   elephantHideMap: THREE.CanvasTexture;
   deerCoatMap: THREE.CanvasTexture;
   lionCoatMap: THREE.CanvasTexture;
-  broadleafBranchMap: THREE.CanvasTexture;
-  pineFrondMap: THREE.CanvasTexture;
   fernFrondMap: THREE.CanvasTexture;
-  plowedSoilMap: THREE.CanvasTexture;
-  plowedSoilBump: THREE.CanvasTexture;
   skidMarkMap: THREE.CanvasTexture;
   dispose: () => void;
 }
@@ -119,87 +102,6 @@ export function createForestTextureLibrary(maxAnisotropy: number): ForestTexture
   const terrainDetailMap = reg(finalizeTexture(terC, maxAnisotropy, true, 36, 36));
   const terrainBumpMap = reg(finalizeTexture(terBC, maxAnisotropy, false, 36, 36));
 
-  // 2. Stacked Timber Log Wall Texture + Cylindrical Log Bump Map (512x512)
-  const [logC, log] = createCanvas(512, 512);
-  const [logBC, logB] = createCanvas(256, 256);
-  const logCount = 8;
-  const logH = 512 / logCount;
-  for (let i = 0; i < logCount; i++) {
-    const y0 = i * logH;
-    const shadeShift = Math.floor((hash2d(i, 1, 71) - 0.5) * 18);
-    const grad = log.createLinearGradient(0, y0, 0, y0 + logH);
-    grad.addColorStop(0.0, '#3a2314');
-    grad.addColorStop(0.12, `rgb(${128 + shadeShift}, ${83 + shadeShift}, ${49 + shadeShift})`);
-    grad.addColorStop(0.42, `rgb(${156 + shadeShift}, ${106 + shadeShift}, ${64 + shadeShift})`);
-    grad.addColorStop(0.84, `rgb(${112 + shadeShift}, ${71 + shadeShift}, ${41 + shadeShift})`);
-    grad.addColorStop(1.0, '#2a180d');
-    log.fillStyle = grad;
-    log.fillRect(0, y0, 512, logH);
-
-    log.fillStyle = '#c8baa2';
-    log.fillRect(0, y0 + logH - 4, 512, 3);
-
-    for (let g = 0; g < 16; g++) {
-      const gy = y0 + 6 + hash2d(i, g, 91) * (logH - 14);
-      log.strokeStyle = g % 2 === 0 ? 'rgba(55, 28, 12, 0.22)' : 'rgba(210, 160, 110, 0.14)';
-      log.lineWidth = 1.2;
-      log.beginPath();
-      log.moveTo(0, gy);
-      log.bezierCurveTo(
-        170,
-        gy + (hash2d(i, g + 20, 91) - 0.5) * 8,
-        340,
-        gy + (hash2d(i, g + 40, 91) - 0.5) * 8,
-        512,
-        gy,
-      );
-      log.stroke();
-    }
-
-    const by0 = i * (256 / logCount);
-    const bH = 256 / logCount;
-    const bGrad = logB.createLinearGradient(0, by0, 0, by0 + bH);
-    bGrad.addColorStop(0, '#202020');
-    bGrad.addColorStop(0.45, '#efefef');
-    bGrad.addColorStop(1, '#202020');
-    logB.fillStyle = bGrad;
-    logB.fillRect(0, by0, 256, bH);
-  }
-  const logWallMap = reg(finalizeTexture(logC, maxAnisotropy, true, 1.5, 1));
-  const logWallBump = reg(finalizeTexture(logBC, maxAnisotropy, false, 1.5, 1));
-
-  // 3. Cedar Shake Roof Shingles (512x512)
-  const [shC, sh] = createCanvas(512, 512);
-  const [shBC, shB] = createCanvas(256, 256);
-  sh.fillStyle = '#3d2c24';
-  sh.fillRect(0, 0, 512, 512);
-  shB.fillStyle = '#505050';
-  shB.fillRect(0, 0, 256, 256);
-  const shRows = 10;
-  const shCols = 8;
-  const shRowH = 512 / shRows;
-  const shColW = 512 / shCols;
-  for (let r = 0; r < shRows; r++) {
-    const off = (r % 2) * (shColW * 0.5);
-    for (let c = -1; c <= shCols; c++) {
-      const x = c * shColW + off;
-      const y = r * shRowH;
-      const tone = Math.floor((hash2d(c + 10, r + 10, 103) - 0.5) * 28);
-      const moss = hash2d(c + 5, r + 5, 205) > 0.82;
-      sh.fillStyle = moss
-        ? `rgb(${76 + tone}, ${86 + tone}, ${60 + tone})`
-        : `rgb(${94 + tone}, ${64 + tone}, ${48 + tone})`;
-      sh.fillRect(x + 2, y + 2, shColW - 4, shRowH - 3);
-      sh.fillStyle = 'rgba(20,12,8,0.45)';
-      sh.fillRect(x, y + shRowH - 4, shColW, 4);
-
-      shB.fillStyle = '#c8c8c8';
-      shB.fillRect((x + 2) * 0.5, (y + 2) * 0.5, (shColW - 4) * 0.5, (shRowH - 5) * 0.5);
-    }
-  }
-  const shingleMap = reg(finalizeTexture(shC, maxAnisotropy, true, 2, 2));
-  const shingleBump = reg(finalizeTexture(shBC, maxAnisotropy, false, 2, 2));
-
   // 4. River Stone Masonry (512x512)
   const [stC, st] = createCanvas(512, 512);
   const [stBC, stB] = createCanvas(256, 256);
@@ -230,125 +132,6 @@ export function createForestTextureLibrary(maxAnisotropy: number): ForestTexture
   const stoneMap = reg(finalizeTexture(stC, maxAnisotropy, true, 1.5, 1.5));
   const stoneBump = reg(finalizeTexture(stBC, maxAnisotropy, false, 1.5, 1.5));
 
-  // 5. Weathered Timber Bridge Planks (512x512)
-  const [bpC, bp] = createCanvas(512, 512);
-  const [bpBC, bpB] = createCanvas(256, 256);
-  bp.fillStyle = '#2e2015';
-  bp.fillRect(0, 0, 512, 512);
-  bpB.fillStyle = '#262626';
-  bpB.fillRect(0, 0, 256, 256);
-  const plankCount = 12;
-  const pw = 512 / plankCount;
-  for (let i = 0; i < plankCount; i++) {
-    const x = i * pw;
-    const tone = Math.floor((hash2d(i, 2, 419) - 0.5) * 24);
-    bp.fillStyle = `rgb(${132 + tone}, ${96 + tone}, ${66 + tone})`;
-    bp.fillRect(x + 2, 0, pw - 4, 512);
-    bp.fillStyle = 'rgba(42, 26, 14, 0.25)';
-    for (let g = 0; g < 6; g++) {
-      bp.fillRect(x + 5 + g * 5, 0, 1.5, 512);
-    }
-    bp.fillStyle = '#2b2826';
-    for (const ny of [48, 256, 464]) {
-      bp.beginPath();
-      bp.arc(x + pw * 0.5, ny, 3, 0, Math.PI * 2);
-      bp.fill();
-    }
-    bpB.fillStyle = '#cfcfcf';
-    bpB.fillRect((x + 2) * 0.5, 0, (pw - 4) * 0.5, 256);
-  }
-  const bridgePlankMap = reg(finalizeTexture(bpC, maxAnisotropy, true, 3, 1));
-  const bridgePlankBump = reg(finalizeTexture(bpBC, maxAnisotropy, false, 3, 1));
-
-  // 6. Natural Pine & Oak Bark Texture (256x256)
-  const [bkC, bk] = createCanvas(256, 256);
-  bk.fillStyle = '#4a3322';
-  bk.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 420; i++) {
-    const x = hash2d(i, 1, 511) * 256;
-    const y = hash2d(i, 2, 511) * 256;
-    const w = 3 + hash2d(i, 3, 511) * 7;
-    const h = 18 + hash2d(i, 4, 511) * 44;
-    const shade = Math.floor((hash2d(i, 5, 511) - 0.5) * 32);
-    bk.fillStyle = `rgb(${78 + shade}, ${54 + shade}, ${38 + shade})`;
-    bk.fillRect(x, y, w, h);
-  }
-  const barkMap = reg(finalizeTexture(bkC, maxAnisotropy, true, 1, 2));
-
-  // 7. Barn / Farmhouse Window Albedo + Warm Hearth Night Emissive Map (256x256)
-  const [winC, win] = createCanvas(256, 256);
-  const [winEC, winE] = createCanvas(256, 256);
-  win.fillStyle = '#452b19';
-  win.fillRect(0, 0, 256, 256);
-  winE.fillStyle = '#000000';
-  winE.fillRect(0, 0, 256, 256);
-
-  const wGrad = win.createLinearGradient(20, 20, 236, 236);
-  wGrad.addColorStop(0, '#506f85');
-  wGrad.addColorStop(0.55, '#2b3f4f');
-  wGrad.addColorStop(1, '#1a2733');
-  win.fillStyle = wGrad;
-  win.fillRect(20, 20, 216, 216);
-
-  const eGrad = winE.createRadialGradient(128, 136, 12, 128, 128, 135);
-  eGrad.addColorStop(0, '#fff3c4');
-  eGrad.addColorStop(0.55, '#ffbe5c');
-  eGrad.addColorStop(1, '#d97724');
-  winE.fillStyle = eGrad;
-  winE.fillRect(22, 22, 212, 212);
-
-  win.fillStyle = '#3f2616';
-  win.fillRect(120, 16, 16, 224);
-  win.fillRect(16, 120, 224, 16);
-  winE.fillStyle = '#000000';
-  winE.fillRect(120, 16, 16, 224);
-  winE.fillRect(16, 120, 224, 16);
-
-  const cabinWindowMap = reg(finalizeTexture(winC, maxAnisotropy, true, 1, 1, true));
-  const cabinWindowEmissive = reg(finalizeTexture(winEC, maxAnisotropy, true, 1, 1, true));
-
-  // 8. Deep Off-Road 4x4 Tire Tread Albedo & Bump (256x256)
-  const [trC, tr] = createCanvas(256, 256);
-  const [trBC, trB] = createCanvas(256, 256);
-  tr.fillStyle = '#191b1e';
-  tr.fillRect(0, 0, 256, 256);
-  trB.fillStyle = '#303030';
-  trB.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 32) {
-    tr.fillStyle = '#292c31';
-    trB.fillStyle = '#ececec';
-    tr.fillRect(12, y + 4, 78, 18);
-    tr.fillRect(166, y + 14, 78, 18);
-    tr.fillRect(102, y + 2, 52, 20);
-    trB.fillRect(12, y + 4, 78, 18);
-    trB.fillRect(166, y + 14, 78, 18);
-    trB.fillRect(102, y + 2, 52, 20);
-  }
-  const tireTreadMap = reg(finalizeTexture(trC, maxAnisotropy, true, 1, 4));
-  const tireTreadBump = reg(finalizeTexture(trBC, maxAnisotropy, false, 1, 4));
-
-  // 9. Woodland Stone Helipad Texture (512x512)
-  const [hpC, hp] = createCanvas(512, 512);
-  hp.fillStyle = '#4f4d49';
-  hp.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 6000; i++) {
-    const x = hash2d(i, 1, 809) * 512;
-    const y = hash2d(i, 2, 809) * 512;
-    const v = 64 + Math.floor(hash2d(i, 3, 809) * 30);
-    hp.fillStyle = `rgb(${v},${v - 1},${v - 3})`;
-    hp.fillRect(x, y, 2, 2);
-  }
-  hp.strokeStyle = '#f5b83d';
-  hp.lineWidth = 18;
-  hp.beginPath();
-  hp.arc(256, 256, 198, 0, Math.PI * 2);
-  hp.stroke();
-  hp.fillStyle = '#f5f1eb';
-  hp.fillRect(168, 146, 36, 220);
-  hp.fillRect(308, 146, 36, 220);
-  hp.fillRect(168, 238, 176, 36);
-  const helipadMap = reg(finalizeTexture(hpC, maxAnisotropy, true, 1, 1, true));
-
   // 10. Wooden Supply Crate Texture (256x256)
   const [crC, cr] = createCanvas(256, 256);
   cr.fillStyle = '#a87642';
@@ -377,17 +160,6 @@ export function createForestTextureLibrary(maxAnisotropy: number): ForestTexture
   cs.fillStyle = cGrad;
   cs.fillRect(0, 0, 128, 128);
   const contactShadowMap = reg(finalizeTexture(csC, maxAnisotropy, true, 1, 1, true));
-
-  // 12. Luminous Firefly Radial Glow Sprite (64x64)
-  const [ffC, ff] = createCanvas(64, 64);
-  const fGrad = ff.createRadialGradient(32, 32, 2, 32, 32, 30);
-  fGrad.addColorStop(0, 'rgba(255, 255, 224, 1)');
-  fGrad.addColorStop(0.28, 'rgba(217, 255, 110, 0.92)');
-  fGrad.addColorStop(0.65, 'rgba(163, 230, 53, 0.28)');
-  fGrad.addColorStop(1, 'rgba(163, 230, 53, 0)');
-  ff.fillStyle = fGrad;
-  ff.fillRect(0, 0, 64, 64);
-  const fireflyGlowMap = reg(finalizeTexture(ffC, maxAnisotropy, true, 1, 1, true));
 
   // 13. Realistic Bengal Tiger Striped Fur Texture (256x256)
   const [tgC, tg] = createCanvas(256, 256);
@@ -481,153 +253,6 @@ export function createForestTextureLibrary(maxAnisotropy: number): ForestTexture
   }
   const lionCoatMap = reg(finalizeTexture(lnC, maxAnisotropy, true, 1, 1));
 
-  // 17. REALISTIC BROADLEAF TREE LEAF CLUSTER TEXTURE (Alpha-tested 512x512)
-  // Painted in crisp neutral luminance so per-instance green / autumn / sakura / snow colors tint organically!
-  const [blC, bl] = createCanvas(512, 512);
-  bl.clearRect(0, 0, 512, 512);
-
-  // Subtle inner woody twigs anchoring the leaf spray
-  bl.strokeStyle = 'rgba(72, 52, 34, 0.92)';
-  bl.lineCap = 'round';
-  const twigs: [number, number, number, number, number][] = [
-    [256, 488, 256, 128, 9],
-    [256, 370, 118, 236, 5.5],
-    [256, 355, 396, 224, 5.5],
-    [256, 256, 128, 134, 4.5],
-    [256, 246, 386, 126, 4.5],
-    [256, 175, 212, 74, 3.5],
-    [256, 175, 306, 78, 3.5],
-  ];
-  for (const [x0, y0, x1, y1, lw] of twigs) {
-    bl.lineWidth = lw;
-    bl.beginPath();
-    bl.moveTo(x0, y0);
-    bl.quadraticCurveTo((x0 + x1) * 0.5 + (x1 > x0 ? -16 : 16), (y0 + y1) * 0.5 + 12, x1, y1);
-    bl.stroke();
-  }
-
-  // Draw 64 realistic veined serrated broadleaf leaves radiating around the twigs
-  const drawLeaf = (cx: number, cy: number, ang: number, len: number, wid: number, bright: number) => {
-    bl.save();
-    bl.translate(cx, cy);
-    bl.rotate(ang);
-    const lGrad = bl.createLinearGradient(0, 0, 0, -len);
-    const r0 = Math.round(148 * bright);
-    const g0 = Math.round(174 * bright);
-    const b0 = Math.round(142 * bright);
-    const r1 = Math.round(234 * bright);
-    const g1 = Math.round(248 * bright);
-    const b1 = Math.round(224 * bright);
-    lGrad.addColorStop(0, `rgb(${r0},${g0},${b0})`);
-    lGrad.addColorStop(0.65, `rgb(${Math.round((r0 + r1) * 0.52)},${Math.round((g0 + g1) * 0.52)},${Math.round((b0 + b1) * 0.52)})`);
-    lGrad.addColorStop(1, `rgb(${r1},${g1},${b1})`);
-
-    bl.fillStyle = lGrad;
-    bl.beginPath();
-    bl.moveTo(0, 0);
-    bl.bezierCurveTo(-wid * 1.15, -len * 0.28, -wid * 0.85, -len * 0.78, 0, -len);
-    bl.bezierCurveTo(wid * 0.85, -len * 0.78, wid * 1.15, -len * 0.28, 0, 0);
-    bl.closePath();
-    bl.fill();
-
-    // Central midrib & lateral leaf veins
-    bl.strokeStyle = `rgba(255, 255, 245, ${0.26 * bright})`;
-    bl.lineWidth = 1.6;
-    bl.beginPath();
-    bl.moveTo(0, -3);
-    bl.lineTo(0, -len * 0.88);
-    bl.stroke();
-
-    bl.lineWidth = 1.0;
-    for (let v = 0.25; v <= 0.75; v += 0.25) {
-      bl.beginPath();
-      bl.moveTo(0, -len * v);
-      bl.lineTo(-wid * 0.52, -len * (v + 0.14));
-      bl.moveTo(0, -len * v);
-      bl.lineTo(wid * 0.52, -len * (v + 0.14));
-      bl.stroke();
-    }
-    bl.restore();
-  };
-
-  for (let i = 0; i < 68; i++) {
-    const r = Math.sqrt(hash2d(i, 1, 1101)) * 186;
-    const th = hash2d(i, 2, 1101) * Math.PI * 2;
-    const lx = 256 + Math.cos(th) * r * 1.06;
-    const ly = 248 + Math.sin(th) * r * 1.04;
-    if (lx < 42 || lx > 470 || ly < 42 || ly > 455) continue;
-    const outAng = Math.atan2(ly - 265, lx - 256) + Math.PI * 0.5 + (hash2d(i, 3, 1101) - 0.5) * 0.9;
-    const len = 56 + hash2d(i, 4, 1101) * 44;
-    const wid = len * (0.42 + hash2d(i, 5, 1101) * 0.14);
-    const bright = 0.74 + hash2d(i, 6, 1101) * 0.34;
-    drawLeaf(lx, ly, outAng, len, wid, bright);
-  }
-  const broadleafBranchMap = reg(finalizeTexture(blC, maxAnisotropy, true, 1, 1, true));
-
-  // 18. REALISTIC CONIFER PINE / SPRUCE NEEDLE BOUGH TEXTURE (Alpha-tested 512x512)
-  // Base of branch at bottom-center (256, 500), fanning outward to feathery pine-needle sprays at top!
-  const [pnC, pn] = createCanvas(512, 512);
-  pn.clearRect(0, 0, 512, 512);
-
-  // Woody central bough stem + forked side shoots
-  pn.strokeStyle = '#5c4028';
-  pn.lineCap = 'round';
-  pn.lineWidth = 10;
-  pn.beginPath();
-  pn.moveTo(256, 502);
-  pn.lineTo(256, 62);
-  pn.stroke();
-
-  const pineBranches: [number, number, number, number][] = [
-    [256, 445, 76, 305],
-    [256, 445, 436, 305],
-    [256, 360, 62, 200],
-    [256, 360, 450, 200],
-    [256, 272, 100, 120],
-    [256, 272, 412, 120],
-    [256, 186, 152, 68],
-    [256, 186, 360, 68],
-    [256, 488, 256, 34],
-  ];
-
-  // Draw dense feathery pine needles along every shoot
-  for (let bIdx = 0; bIdx < pineBranches.length; bIdx++) {
-    const [x0, y0, x1, y1] = pineBranches[bIdx];
-    const bAng = Math.atan2(y1 - y0, x1 - x0);
-    const bLen = Math.hypot(x1 - x0, y1 - y0);
-
-    pn.strokeStyle = '#62462d';
-    pn.lineWidth = bIdx === 8 ? 8 : 5;
-    pn.beginPath();
-    pn.moveTo(x0, y0);
-    pn.lineTo(x1, y1);
-    pn.stroke();
-
-    const needlePairs = Math.floor(bLen / 4.2);
-    for (let n = 0; n < needlePairs; n++) {
-      const t = n / Math.max(1, needlePairs - 1);
-      const sx = x0 + (x1 - x0) * t;
-      const sy = y0 + (y1 - y0) * t;
-      const nLen = (32 + hash2d(n, bIdx, 1207) * 26) * (1 - t * 0.36);
-
-      for (const side of [-1, 1]) {
-        const spread = side * (0.42 + hash2d(n + 50, bIdx + side * 7, 1207) * 0.45);
-        const ang = bAng + spread;
-        const bright = 0.72 + t * 0.24 + hash2d(n + 9, bIdx, 1207) * 0.16;
-        const r = Math.min(255, Math.round(176 * bright));
-        const g = Math.min(255, Math.round(212 * bright));
-        const b = Math.min(255, Math.round(174 * bright));
-        pn.strokeStyle = `rgb(${r},${g},${b})`;
-        pn.lineWidth = 3.2;
-        pn.beginPath();
-        pn.moveTo(sx, sy);
-        pn.lineTo(sx + Math.cos(ang) * nLen, sy + Math.sin(ang) * nLen);
-        pn.stroke();
-      }
-    }
-  }
-  const pineFrondMap = reg(finalizeTexture(pnC, maxAnisotropy, true, 1, 1, true));
-
   // 19. REALISTIC WOODLAND FERN FROND TEXTURE (Alpha-tested 256x256)
   const [frC, fr] = createCanvas(256, 256);
   fr.clearRect(0, 0, 256, 256);
@@ -653,42 +278,6 @@ export function createForestTextureLibrary(maxAnisotropy: number): ForestTexture
     }
   }
   const fernFrondMap = reg(finalizeTexture(frC, maxAnisotropy, true, 1, 1, true));
-
-  // 20. PLOWED AGRICULTURAL FARMLAND SOIL FURROWS (512x512 + Bump)
-  const [psC, ps] = createCanvas(512, 512);
-  const [psBC, psB] = createCanvas(256, 256);
-  const furrowCount = 12;
-  const fW = 512 / furrowCount;
-  for (let f = 0; f < furrowCount; f++) {
-    const x0 = f * fW;
-    const grad = ps.createLinearGradient(x0, 0, x0 + fW, 0);
-    grad.addColorStop(0.0, '#362315');
-    grad.addColorStop(0.28, '#5b3c25');
-    grad.addColorStop(0.5, '#6e4a2f');
-    grad.addColorStop(0.72, '#563922');
-    grad.addColorStop(1.0, '#332013');
-    ps.fillStyle = grad;
-    ps.fillRect(x0, 0, fW + 1, 512);
-
-    const bx0 = f * (256 / furrowCount);
-    const bw = 256 / furrowCount;
-    const bGrad = psB.createLinearGradient(bx0, 0, bx0 + bw, 0);
-    bGrad.addColorStop(0.0, '#1e1e1e');
-    bGrad.addColorStop(0.5, '#ebebeb');
-    bGrad.addColorStop(1.0, '#1e1e1e');
-    psB.fillStyle = bGrad;
-    psB.fillRect(bx0, 0, bw + 1, 256);
-  }
-  // Organic soil clods & pebbles
-  for (let i = 0; i < 6500; i++) {
-    const x = hash2d(i, 1, 1301) * 512;
-    const y = hash2d(i, 2, 1301) * 512;
-    const dark = hash2d(i, 3, 1301) > 0.5;
-    ps.fillStyle = dark ? 'rgba(30,18,10,0.28)' : 'rgba(135,98,64,0.22)';
-    ps.fillRect(x, y, 2.5, 2.5);
-  }
-  const plowedSoilMap = reg(finalizeTexture(psC, maxAnisotropy, true, 3, 2));
-  const plowedSoilBump = reg(finalizeTexture(psBC, maxAnisotropy, false, 3, 2));
 
   // 21. DYNAMIC TIRE SKID MARK & TREAD RUT ALPHA TEXTURE (128x256)
   const [skC, sk] = createCanvas(128, 256);
@@ -729,32 +318,15 @@ export function createForestTextureLibrary(maxAnisotropy: number): ForestTexture
   return {
     terrainDetailMap,
     terrainBumpMap,
-    logWallMap,
-    logWallBump,
-    shingleMap,
-    shingleBump,
     stoneMap,
     stoneBump,
-    bridgePlankMap,
-    bridgePlankBump,
-    barkMap,
-    cabinWindowMap,
-    cabinWindowEmissive,
-    tireTreadMap,
-    tireTreadBump,
-    helipadMap,
     crateMap,
     contactShadowMap,
-    fireflyGlowMap,
     tigerFurMap,
     elephantHideMap,
     deerCoatMap,
     lionCoatMap,
-    broadleafBranchMap,
-    pineFrondMap,
     fernFrondMap,
-    plowedSoilMap,
-    plowedSoilBump,
     skidMarkMap,
     dispose: () => {
       for (const t of all) t.dispose();
@@ -1066,40 +638,3 @@ export function createFlexBannerTexture(
   return tex;
 }
 
-/**
- * Generates weathered carved cedar wooden trail signs (used for farmstead / waterfall landmarks).
- */
-export function createWoodSignTexture(
-  title: string,
-  subtitle: string,
-  accentHex: string,
-  maxAnisotropy: number,
-): THREE.CanvasTexture {
-  const [canvas, ctx] = createCanvas(512, 256);
-  ctx.fillStyle = '#4e3320';
-  ctx.fillRect(0, 0, 512, 256);
-  for (let y = 0; y < 256; y += 32) {
-    ctx.fillStyle = y % 64 === 0 ? 'rgba(255,220,180,0.06)' : 'rgba(20,10,5,0.12)';
-    ctx.fillRect(0, y, 512, 30);
-  }
-
-  ctx.strokeStyle = accentHex;
-  ctx.lineWidth = 8;
-  ctx.strokeRect(18, 18, 476, 220);
-
-  ctx.fillStyle = '#fdf6ec';
-  ctx.font = '700 50px "Outfit", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(title, 256, 108);
-
-  ctx.fillStyle = '#e7d5be';
-  ctx.font = '600 24px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText(subtitle, 256, 174);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(maxAnisotropy, 8);
-  tex.needsUpdate = true;
-  return tex;
-}

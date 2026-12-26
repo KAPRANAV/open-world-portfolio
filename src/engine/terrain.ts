@@ -144,28 +144,6 @@ export function getFarmPlotAt(x: number, z: number, pad = 0): FarmPlotSpec | nul
 }
 
 /**
- * Distance from (x, z) to a line segment (ax, az) -> (bx, bz)
- */
-function distToSegment(
-  px: number,
-  pz: number,
-  ax: number,
-  az: number,
-  bx: number,
-  bz: number,
-): number {
-  const abx = bx - ax;
-  const abz = bz - az;
-  const apx = px - ax;
-  const apz = pz - az;
-  const abLenSq = abx * abx + abz * abz || 1;
-  const t = THREE.MathUtils.clamp((apx * abx + apz * abz) / abLenSq, 0, 1);
-  const cx = ax + abx * t;
-  const cz = az + abz * t;
-  return Math.hypot(px - cx, pz - cz);
-}
-
-/**
  * Precomputed bridge anchor positions & rotations (ground end heights filled right after terrainHeightAt).
  */
 const BRIDGE_GEOMETRY_SPECS = [-30, 4, 34].map((z, idx) => {
@@ -199,8 +177,6 @@ export const CIRCULAR_ROADS: CircularRoadSpec[] = [
   { id: 'west-loop', cx: -54, cz: 4, radius: 26, width: 5.4 },
   { id: 'east-loop', cx: 66, cz: 2, radius: 21, width: 5.4 },
 ];
-
-export const TRAIL_SEGMENTS: [number, number, number, number][] = [];
 
 export function distanceToTrail(x: number, z: number): number {
   let minD = Infinity;
